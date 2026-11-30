@@ -1,0 +1,19 @@
+// Plugins that pin an old compileSdk (e.g. app_links stays on 31) fail
+// checkAarMetadata once their androidx dependencies require a newer API
+// level. Build every Android library module with the app's compileSdk.
+subprojects { subproject ->
+    if (subproject == rootProject.project(':app')) {
+        return
+    }
+    subproject.afterEvaluate {
+        def androidExt = subproject.extensions.findByName('android')
+        def flutterExt = rootProject.project(':app').extensions.findByName('flutter')
+        if (androidExt != null && flutterExt != null) {
+            try {
+                androidExt.compileSdk = flutterExt.compileSdkVersion
+            } catch (MissingPropertyException ignored) {
+                androidExt.compileSdkVersion = flutterExt.compileSdkVersion
+            }
+        }
+    }
+}

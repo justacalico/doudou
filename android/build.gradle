@@ -13,6 +13,8 @@ subprojects {
     project.evaluationDependsOn(':app')
 }
 
+apply from: rootProject.file('gradle/plugin-compile-sdk.gradle')
+
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
