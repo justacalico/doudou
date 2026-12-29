@@ -8,3 +8,4 @@ All changes must follow these rules.
 6. Ensure all tests pass after any change.
 7. When opening a merge request, in the body include what model, provider and the harness used to create the merge request. If the code was human made then state "Created by human, PR created with ...."
 8. When opening a new merge request make sure to update the changelog.md file for the change you did UNLESS it's not a code change. Make sure it is listed under the same version in the pubspec version.
+9. Commits must use a cocogitto conventional type prefix followed by a Simplified Chinese subject, for example `fix: 修复播放中断`. Never rewrite existing history to make old commits compliant.

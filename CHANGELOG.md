@@ -3,7 +3,13 @@
 All notable changes to Doudou are recorded here. This file consolidates the
 previously per-version files that lived under `changelog/`.
 
+- - -
 ## 24.0.0
+
+- Reworked releases for solo maintenance. cocogitto now creates versions and tags on main, manual and nightly pipelines are gone, platform artifacts only build for release tags, and GitHub artifacts sync back to GitLab Releases with changelog notes and checksums.
+- Replaced openlyst.ink update checks and download links with GitLab Releases. The application id is unchanged.
+- Removed merge request build banners and nightly badges.
+- Ported the landing page to static HTML with the same design and content, and updated the docs, privacy policy and packaging metadata for solo maintenance.
 
 - Fixed Linux crashing on startup when Discord Rich Presence was enabled but Discord was not running. The executable now links `libgcc_s` ahead of the Flutter engine, so Rust connection errors use libgcc's unwinder instead of the incompatible copy exported by affected Flutter Linux engines. The Linux CMake minimum is now 3.13, matching the current Flutter template.
 - Fixed the broken CI pipeline. The Android toolchain moved to Gradle 9.5.0, Android Gradle Plugin 9.1.1 and Kotlin 2.4.0 to satisfy the requirements of the newer Flutter release the build runners install, and the Android build drops the support-library multidex and the Gradle flags that AGP 9 removed. The cargokit Gradle script bundled by the Rust plugins is patched in CI because it still calls the project.exec API that Gradle 9 deleted. Golden image tests now tolerate a small pixel difference, and the window manager detection behind the sidebar window buttons is overridable in tests so screenshots render the same on every machine. The search screen test also no longer races the lazily opened history box against its temporary directory cleanup. The GitLab job that triggers the mirrored GitHub build now skips workflow runs that were started before its own dispatch, so an older still-running build can no longer be mistaken for the run it just triggered.
@@ -161,7 +167,7 @@ previously per-version files that lived under `changelog/`.
 - Added Discord Rich Presence support for desktop platforms (Linux, macOS, Windows). Users can enter their Discord Application ID in Settings > Misc to display the current song as their Discord activity status
 - Fixed a second window opening as a black screen on desktop. Launching a second instance now focuses the existing window instead (Linux, Windows, macOS)
 - Changed the compact desktop volume button to open a vertical volume slider popup on left click. Right-click still mutes or unmutes audio
-- Fixed the volume slider having no usable range at low volumes. The slider now applies a perceptual (quadratic) curve across the full 0–100% range instead of flooring non-zero values at 20% internal volume
+- Fixed the volume slider having no usable range at low volumes. The slider now applies a perceptual (quadratic) curve across the full 0-100% range instead of flooring non-zero values at 20% internal volume
 - Fixed loudness normalization overriding the user's volume preference on Android. The slider value is now multiplied with the loudness adjustment rather than replacing it entirely
 - Removed the backdrop blur filter from the lyrics and queue bottom sheets. Both sheets retain their background color, border, and shadow without the blur effect
 - Redesigned the desktop now playing experience with a resizable side panel on the right side of the application window, replacing the previous bottom sliding panel
@@ -376,7 +382,7 @@ previously per-version files that lived under `changelog/`.
 
 - **Queue**: Clear queue also clears current track and emits null so player bar hides. (8ad18d8c)
 - **Layout**: Mobile nav no longer overflows on resize (Expanded + FittedBox). KeyedSubtree on breakpoint switch avoids _elements.contains assertion. (35471c5c)
-- **Dialogs**: showAppleDialog (and Add/Edit server) use actionsBuilder so Navigator.pop uses dialog context—fixes "Looking up a deactivated widget's ancestor" when caller screen already closed.
+- **Dialogs**: showAppleDialog (and Add/Edit server) use actionsBuilder so Navigator.pop uses dialog context, fixes "Looking up a deactivated widget's ancestor" when caller screen already closed.
 - **Search**: Bar no longer Expanded inside PageTemplate (layout crash); use fixed width (320px). (8698ce4a, 95f963d7)
 - **Server settings**: Subsonic/Navidrome config data shown via displayServerUrl and displayUsername on login/restore. (109d0485)
 - **Now playing**: Album/artist lines under title have no underline. Lyrics: no yellow underline (TextDecoration.none). (53bd41f9, 0eb0ffd3)
@@ -402,7 +408,7 @@ previously per-version files that lived under `changelog/`.
 - **Single codebase**: One set of Dart UI for mobile and desktop; sidebar ≥768px, bottom nav on mobile. No ui/desktop vs ui/mobile split. Navigation in lib/services; theme in lib/ui/theme. (dd32be9f)
 - **Dialog API**: showAppDialog, showAppConfirmDialog, showAppChoiceDialog, AppDialogOption. Theme/layout in app_tokens.dart, desktop_theme.dart. (618de3ca)
 - **Startup**: System info logging after first frame. Isolates for dominant color, cache/API JSON (Jellyfin, local). List keys, lazy tab loading, Selector for playlists/artists/albums. Now playing: AnimatedBuilder for skip/snap-back (no setState per tick); blur limited to header. (39ea6e90)
-- **YouTube Music**: Prefer 96–160 kbps stream; position-based completion fallback on mobile for auto-play/next. (a7e25d5c)
+- **YouTube Music**: Prefer 96-160 kbps stream; position-based completion fallback on mobile for auto-play/next. (a7e25d5c)
 - **Lint**: mounted checks after async (media_details, settings_page); braces in now_playing lyrics. (6b3edae6)
 - **Cleanup**: Add-to-playlist consolidated (Create New Playlist in DesktopLayout; used from now-playing and home). ArtistDetailScreen vs ArtistDetailsPage clarified. Page template title: TextDecoration.none. (03357b9f)
 
@@ -891,7 +897,7 @@ The stable out.
 - Plays local versions of songs if already downloaded.
 - Displays more privacy-conscious data for account info (less identifiable/doxxing content). (dff385d5)
 - Changed app ID to reflect new FOSS group. (d7b7d605)
-- Displays subtitle as "**Album – Artist**". (c6fb93c7)
+- Displays subtitle as "**Album - Artist**". (c6fb93c7)
 - Navbar now has a glass (blurred) effect. (d0bed757)
 - Mini-player now has a glass (blurred) effect. (d0bed757)
 - Moved account information into its own file/module. (15f3cbad)

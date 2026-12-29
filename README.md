@@ -35,13 +35,15 @@ A music player that connects to your own media server. Stream your library, or p
 
 ## Platforms
 
-Android, Android TV, iOS, macOS, Windows and, Linux
+Android, Android TV, iOS, macOS, Windows, and Linux
 
 ## Download
 
-Get builds for every platform at **[openlyst.ink/apps/doudou](https://openlyst.ink/apps/doudou)**, or visit the **[landing page](https://openlyst.gitlab.io/doudou)**.
+Get stable builds for every platform on **[GitLab Releases](https://gitlab.com/Openlyst/doudou/-/releases)**, or visit the **[landing page](https://openlyst.gitlab.io/doudou)**.
 
-Nightly builds are also available on **[GitLab Releases](https://gitlab.com/Openlyst/doudou/-/releases)**.
+## Releases
+
+Releases are automatic. Commits on `main` use conventional commit prefixes such as `fix:` or `feat:`. GitLab CI runs cocogitto, creates the version commit and tag, mirrors the tag to GitHub, builds every platform there, then syncs the artifacts and changelog back to GitLab Releases. Do not create release tags or run release pipelines by hand.
 
 ## Quick start
 1. Open the app and hit "Add Server"
@@ -105,7 +107,7 @@ docker compose -f docker-compose.server.yml up -d
 
 This pulls the prebuilt image from `registry.gitlab.com/openlyst/doudou/doudou-server:latest` (or builds it locally with `docker compose build`). Then open `http://<host>:8461/app/` to set the password and get going. The compose file maps port 8461 and stores the database in the `doudou-server-data` volume. Without compose: `docker run -d -p 8461:8461 -v doudou-data:/data registry.gitlab.com/openlyst/doudou/doudou-server:latest`.
 
-CI builds and pushes the image on every commit to `main`. `latest` tracks `main`, and each commit also pushes a `doudou-server:<short-sha>` tag if you want to pin a specific build instead of tracking `latest`.
+CI builds and pushes the image when a release tag is created. `latest` tracks the newest release, and each release also pushes a version tag if you want to pin a specific build.
 
 Without Docker, on first run with no terminal the server generates a password, prints it, and writes it to `<data-dir>/initial-password.txt`; the web dashboard's setup screen replaces it. Server config lives in `<data-dir>/server.json` and the database in `<data-dir>/db`.
 
@@ -140,22 +142,22 @@ sudo apt-get install -y libayatana-appindicator3-dev
 
 ### Build commands
 
-The Android app uses product flavors — `phone` for the main app and `tv` for Android TV.
+The Android app uses product flavors: `phone` for the main app and `tv` for Android TV.
 
 ```bash
 # Android (phone)
 flutter build apk --release --flavor phone -t lib/main.dart
 flutter build appbundle --release --flavor phone -t lib/main.dart
 
-# Android (phone — Play Store)
+# Android (phone, Play Store)
 flutter build apk --release --flavor phone --dart-define=PLAYSTORE=true -Pplaystore=true -t lib/main.dart
 flutter build appbundle --release --flavor phone --dart-define=PLAYSTORE=true -Pplaystore=true -t lib/main.dart
 
-# Android (TV — YouTube Music disabled)
+# Android (TV, YouTube Music disabled)
 flutter build apk --release --flavor tv --dart-define=PLAYSTORE=true --dart-define=TV=true
 flutter build appbundle --release --flavor tv --dart-define=PLAYSTORE=true --dart-define=TV=true
 
-# Android (TV — YouTube Music enabled)
+# Android (TV, YouTube Music enabled)
 flutter build apk --release --flavor tv --dart-define=PLAYSTORE=false --dart-define=TV=true
 flutter build appbundle --release --flavor tv --dart-define=PLAYSTORE=false --dart-define=TV=true
 
