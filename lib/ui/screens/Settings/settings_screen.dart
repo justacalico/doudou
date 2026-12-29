@@ -23,8 +23,8 @@ import '/ui/screens/Settings/add_server_dialog.dart';
 import '/ui/screens/Settings/settings_dialogs.dart';
 import '/ui/screens/Settings/settings_screen_controller.dart';
 import '/ui/utils/theme_controller.dart';
+import '/utils/update_checker.dart';
 import '/ui/widgets/backup_dialog.dart';
-import '/ui/widgets/nightly_build_badge.dart';
 import '/ui/widgets/custom_switch.dart';
 import '/ui/widgets/export_file_dialog.dart';
 import '/ui/widgets/link_piped.dart';
@@ -79,9 +79,19 @@ class _SettingsView extends StatefulWidget {
 }
 
 class _SettingsViewState extends State<_SettingsView>
-    with __SettingsViewStateBase, _SettingsViewBuildMixin, _SettingsViewContentMixin, _SettingsViewDownloadMixin, _SettingsViewInfoMixin, _SettingsViewLayoutMixin, _SettingsViewMiscMixin, _SettingsViewNavMixin, _SettingsViewPersonalisationMixin, _SettingsViewPlaybackMixin, _SettingsViewSectionMixin, _SettingsViewServerMixin {
-}
-
+    with
+        __SettingsViewStateBase,
+        _SettingsViewBuildMixin,
+        _SettingsViewContentMixin,
+        _SettingsViewDownloadMixin,
+        _SettingsViewInfoMixin,
+        _SettingsViewLayoutMixin,
+        _SettingsViewMiscMixin,
+        _SettingsViewNavMixin,
+        _SettingsViewPersonalisationMixin,
+        _SettingsViewPlaybackMixin,
+        _SettingsViewSectionMixin,
+        _SettingsViewServerMixin {}
 
 class _SettingsListTile extends StatelessWidget {
   const _SettingsListTile({

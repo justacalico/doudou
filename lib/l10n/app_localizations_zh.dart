@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1113,9 +1112,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get checkForUpdatesOnStartup => '启动时检查更新';
-
-  @override
-  String get nightlyBuild => '夜间构建';
 
   @override
   String get openGitlab => '打开 GitLab';

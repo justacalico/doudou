@@ -1,14 +1,14 @@
 # Privacy Policy for Doudou
 
-**Effective date:** 2026-11-03
+**Effective date:** 2026-12-29
 
 ## Overview
 
-Doudou is an open-source music player by Openlyst. This page explains what data the app touches and where it goes.
+Doudou is an open-source music player. This page explains what data the app touches and where it goes.
 
 ## What We Don't Collect
 
-Doudou has no user accounts, no sign-ups, no advertising, and no analytics. We don't collect, store, or see your personal data or listening habits. The only Openlyst server the app ever talks to is the update check described below.
+Doudou has no user accounts, no sign-ups, no advertising, and no analytics. We don't collect, store, or see your personal data or listening habits. The only project service the app contacts is the GitLab update check described below.
 
 ## What Stays on Your Device
 
@@ -32,13 +32,13 @@ Doudou talks to media servers you set up yourself:
 - Plex
 - YouTube Music
 
-Traffic goes straight from your device to the server. Openlyst doesn't sit in the middle, log anything, or watch these connections.
+Traffic goes straight from your device to the server. The Doudou project doesn't sit in the middle, log anything, or watch these connections.
 
 Self-hosted servers often run on plain HTTP, so the app allows cleartext connections and warns you in the UI when a connection isn't HTTPS. Use HTTPS endpoints where you can.
 
 ## Update Checks
 
-On startup, the app requests `https://openlyst.ink/api/v1/apps/doudou/latest` to learn the newest release version. It's a plain GET: nothing about you, your device, or your library is sent, and the version comparison happens on your device. Like any HTTPS request, our web host sees a connection from your IP address.
+On startup, the app requests `https://gitlab.com/api/v4/projects/Openlyst%2Fdoudou/releases` to learn the newest release version. It's a plain GET: nothing about you, your device, or your library is sent, and the version comparison happens on your device. Like any HTTPS request, GitLab sees a connection from your IP address.
 
 You can turn this off under Settings > App info ("Check for updates on startup"), and F-Droid builds skip it entirely.
 
@@ -46,7 +46,7 @@ You can turn this off under Settings > App info ("Check for updates on startup")
 
 Optionally, you can run your own Doudou server (`doudou -server`) and connect the app to it. When you do, the server holds your library data: favourites, playlists, recently played, search history, blacklisted playlists and session state. The app treats the server as the source of truth and pushes your local writes to it.
 
-That server is yours, or run by whoever hosts it for you. Openlyst doesn't run it and can't see its contents. Protect it with a password and prefer HTTPS, since your library data and login travel over that connection.
+That server is yours, or run by whoever hosts it for you. The Doudou project doesn't run it and can't see its contents. Protect it with a password and prefer HTTPS, since your library data and login travel over that connection.
 
 ## YouTube and Google
 
@@ -85,4 +85,4 @@ This policy might change as the app evolves. Any updates will show up in the rep
 
 ## Contact
 
-Got questions? Open an issue on [GitLab](https://gitlab.com/Openlyst/doudou/-/issues) or reach out at [openlyst.ink](https://openlyst.ink).
+Got questions? Open an issue on [GitLab](https://gitlab.com/Openlyst/doudou/-/issues).

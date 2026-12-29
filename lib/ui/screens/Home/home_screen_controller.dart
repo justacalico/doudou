@@ -20,6 +20,7 @@ import '/services/music_service.dart';
 import '/ui/player/player_controller.dart';
 import '/ui/screens/Search/search_screen_controller.dart';
 import '../../../utils/helper.dart';
+import '../../../utils/update_checker.dart';
 import '../../../utils/queue_shuffler.dart';
 import '../../../utils/server_storage.dart';
 import '../../../utils/update_check_flag_file.dart';
@@ -922,8 +923,7 @@ class HomeScreenController extends GetxController {
     await Get.find<PlayerController>().playPlayListSong(
       list,
       0,
-      playfrom:
-          PlayingFrom(name: playFromName, type: PlayingFromType.playlist),
+      playfrom: PlayingFrom(name: playFromName, type: PlayingFromType.playlist),
     );
   }
 
@@ -941,8 +941,7 @@ class HomeScreenController extends GetxController {
     await Get.find<PlayerController>().playPlayListSong(
       list,
       0,
-      playfrom:
-          PlayingFrom(name: playFromName, type: PlayingFromType.playlist),
+      playfrom: PlayingFrom(name: playFromName, type: PlayingFromType.playlist),
     );
   }
 

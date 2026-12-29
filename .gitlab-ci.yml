@@ -1,117 +1,79 @@
-spec:
-  inputs:
-    build_all:
-      type: boolean
-      default: false
-      description: 'Build all Android variants (tv, playstore) in addition to phone and linux'
-    create_release:
-      type: boolean
-      default: false
-      description: 'Create a versioned release (requires build_all)'
-
----
-
 stages:
   - sync
   - release
   - test
   - deploy
 
+variables:
+  GLAB_ENABLE_CI_AUTOLOGIN: "true"
+  GLAB_VERSION: "1.113.0"
+  GIT_DEPTH: "0"
+  GIT_STRATEGY: "fetch"
+
 github-sync:
   stage: sync
   tags: [linux-truenas]
   image: alpine:3.19
+  interruptible: true
   rules:
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG
   before_script:
-    - apk add --no-cache git openssh-client
-    - mkdir -p ~/.ssh
-    - chmod 700 ~/.ssh
-    - cp "$GITHUB_SSH_PRIVATE_KEY" ~/.ssh/id_ed25519
-    - echo "" >> ~/.ssh/id_ed25519
-    - chmod 600 ~/.ssh/id_ed25519
-    - ssh-keyscan -t ed25519 github.com > ~/.ssh/known_hosts
+    - apk add --no-cache bash git openssh-client
+    - sh scripts/setup-ssh-key.sh GITHUB_SSH_PRIVATE_KEY github.com
   script:
     - git remote add github git@github.com:justacalico/doudou.git || true
     - git remote update github
     - |
       if [ -n "${CI_COMMIT_TAG:-}" ]; then
-        git push -f github "$CI_COMMIT_TAG"
+        sh scripts/retry.sh 5 git push -f github "$CI_COMMIT_TAG"
       else
-        git push github HEAD:main
+        sh scripts/retry.sh 5 git push -f github HEAD:refs/heads/main
       fi
 
-github-dispatch:
-  stage: sync
+auto-release:
+  stage: release
   tags: [linux-truenas]
   image: alpine:3.19
+  resource_group: auto-release
+  timeout: 30m
   rules:
-    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  needs: [github-sync]
   variables:
-    GH_TOKEN: $GH_TOKEN
+    COCOGITTO_VERSION: "7.0.0"
   before_script:
-    - apk add --no-cache bash curl jq git github-cli openssh-client
-    - mkdir -p ~/.ssh
-    - chmod 700 ~/.ssh
-    - cp "$GITHUB_SSH_PRIVATE_KEY" ~/.ssh/id_ed25519
-    - echo "" >> ~/.ssh/id_ed25519
-    - chmod 600 ~/.ssh/id_ed25519
-    - ssh-keyscan -t ed25519 github.com > ~/.ssh/known_hosts
+    - apk add --no-cache bash curl git openssh-client
+    - curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/cog.tar.gz "https://github.com/cocogitto/cocogitto/releases/download/${COCOGITTO_VERSION}/cocogitto-${COCOGITTO_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+    - echo "e03938ff2c4c86d71c00c0f3284dbbe95c5ca76fe34a51f33e945c23010d59bb  /tmp/cog.tar.gz" | sha256sum -c -
+    - mkdir -p /tmp/cog && tar -xzf /tmp/cog.tar.gz -C /tmp/cog
+    - install -m 755 /tmp/cog/x86_64-unknown-linux-musl/cog /usr/local/bin/cog
+    - sh scripts/setup-ssh-key.sh GITLAB_RELEASE_SSH_KEY gitlab.com
+    - git config user.name "GitLab CI"
+    - git config user.email "ci@gitlab.com"
+    - git remote set-url origin "git@gitlab.com:${CI_PROJECT_PATH}.git"
   script:
-    - |
-      BUILD_ALL="$[[ inputs.build_all ]]"
-      CREATE_RELEASE="$[[ inputs.create_release ]]"
-      if [ "$CREATE_RELEASE" = "true" ]; then
-        BUILD_ALL="true"
-      fi
-      bash scripts/trigger-github-build.sh main "$BUILD_ALL" "$CREATE_RELEASE"
-
-github-mr-build:
-  stage: sync
-  tags: [linux-truenas]
-  image: alpine:3.19
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-  variables:
-    GH_TOKEN: $GH_TOKEN
-  before_script:
-    - apk add --no-cache bash curl jq git github-cli openssh-client
-    - mkdir -p ~/.ssh
-    - chmod 700 ~/.ssh
-    - cp "$GITHUB_SSH_PRIVATE_KEY" ~/.ssh/id_ed25519
-    - echo "" >> ~/.ssh/id_ed25519
-    - chmod 600 ~/.ssh/id_ed25519
-    - ssh-keyscan -t ed25519 github.com > ~/.ssh/known_hosts
-  script:
-    - bash scripts/trigger-github-build.sh "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" true false HEAD
+    - bash scripts/auto-release.sh
 
 github-release-sync:
   stage: release
   tags: [linux-truenas]
   image: alpine:3.19
+  resource_group: release-sync
   rules:
     - if: $CI_PIPELINE_SOURCE == "trigger"
+      when: always
     - if: $CI_PIPELINE_SOURCE == "api"
+      when: always
   variables:
     GH_TOKEN: $GH_TOKEN
-    GLAB_ENABLE_CI_AUTOLOGIN: "true"
-    GLAB_VERSION: "1.113.0"
   before_script:
     - apk add --no-cache bash curl jq git github-cli openssh-client
     - bash scripts/install-glab.sh
+    - sh scripts/setup-ssh-key.sh GITLAB_RELEASE_SSH_KEY gitlab.com
     - |
       if [ -n "${CI_SERVER_FQDN:-}" ]; then
         glab auth login --job-token "$CI_JOB_TOKEN" --hostname "$CI_SERVER_FQDN" --api-protocol "https" --insecure-storage || true
-      fi
-    - |
-      if [ -n "${GITLAB_RELEASE_SSH_KEY:-}" ]; then
-        mkdir -p ~/.ssh
-        chmod 700 ~/.ssh
-        cp "$GITLAB_RELEASE_SSH_KEY" ~/.ssh/id_ed25519
-        echo "" >> ~/.ssh/id_ed25519
-        chmod 600 ~/.ssh/id_ed25519
-        ssh-keyscan -t ed25519 gitlab.com > ~/.ssh/known_hosts
       fi
   script:
     - bash scripts/sync-from-github.sh
@@ -119,14 +81,12 @@ github-release-sync:
 landing-test:
   stage: test
   tags: [linux-truenas]
-  image: ghcr.io/cirruslabs/flutter:stable
+  image: python:3.12-alpine
   rules:
     - if: $CI_PIPELINE_SOURCE == "push"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   script:
-    - cd landing
-    - flutter pub get
-    - flutter test
+    - python3 -m unittest landing/test_static_landing.py
 
 webui-test:
   stage: test
@@ -147,40 +107,22 @@ docker-server:
     name: gcr.io/kaniko-project/executor:debug
     entrypoint: [""]
   rules:
-    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG
   script:
     - mkdir -p /kaniko/.docker
     - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > /kaniko/.docker/config.json
-    - /kaniko/executor --context "$CI_PROJECT_DIR" --dockerfile Dockerfile.server --destination "$CI_REGISTRY_IMAGE/doudou-server:$CI_COMMIT_SHORT_SHA" --destination "$CI_REGISTRY_IMAGE/doudou-server:latest"
+    - /kaniko/executor --context "$CI_PROJECT_DIR" --dockerfile Dockerfile.server --destination "$CI_REGISTRY_IMAGE/doudou-server:$CI_COMMIT_TAG" --destination "$CI_REGISTRY_IMAGE/doudou-server:latest"
 
 pages:
   stage: deploy
   tags: [linux-truenas]
-  image: ghcr.io/cirruslabs/flutter:stable
+  image: alpine:3.19
   rules:
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
-    - cd landing
-    - flutter pub get
-    - flutter test
-    - |
-      # Pages serves at root when the project uses a unique domain,
-      # otherwise under /<project>/. Derive the base href from CI_PAGES_URL.
-      HOST_AND_PATH="${CI_PAGES_URL#*://}"
-      PAGES_PATH="${HOST_AND_PATH#*/}"
-      if [ "$PAGES_PATH" = "$HOST_AND_PATH" ]; then
-        PAGES_PATH=""
-      fi
-      PAGES_PATH="${PAGES_PATH%/}"
-      if [ -n "$PAGES_PATH" ]; then
-        BASE_HREF="/${PAGES_PATH}/"
-      elif [ -n "$CI_PAGES_URL" ]; then
-        BASE_HREF="/"
-      else
-        BASE_HREF="/${CI_PROJECT_NAME}/"
-      fi
-      flutter build web --release --base-href "$BASE_HREF"
-    - mv build/web ../public
+    - mkdir public
+    - cp landing/index.html landing/styles.css landing/app.js public/
+    - cp -r landing/assets public/assets
   artifacts:
     paths:
       - public

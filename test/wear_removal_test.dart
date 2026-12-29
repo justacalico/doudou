@@ -6,7 +6,11 @@ void main() {
   group('Wear OS removal', () {
     test('wear dependencies are gone from pubspec', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      for (final dep in ['wear_plus', 'wearable_rotary', 'watch_connectivity']) {
+      for (final dep in [
+        'wear_plus',
+        'wearable_rotary',
+        'watch_connectivity'
+      ]) {
         expect(pubspec.contains(dep), isFalse, reason: '$dep still in pubspec');
       }
     });
@@ -15,7 +19,8 @@ void main() {
       expect(File('lib/main_wear.dart').existsSync(), isFalse);
       expect(Directory('lib/ui/wear').existsSync(), isFalse);
       expect(File('lib/services/wear_comm_service.dart').existsSync(), isFalse);
-      expect(File('lib/services/watch_sync_service.dart').existsSync(), isFalse);
+      expect(
+          File('lib/services/watch_sync_service.dart').existsSync(), isFalse);
     });
 
     test('main.dart no longer registers watch sync', () {
@@ -27,22 +32,17 @@ void main() {
     test('gradle has no wear flavor or wearable dependency', () {
       final gradle = File('android/app/build.gradle').readAsStringSync();
       expect(gradle.contains('play-services-wearable'), isFalse);
-      expect(RegExp(r'^\s*wear\s*\{', multiLine: true).hasMatch(gradle), isFalse);
+      expect(
+          RegExp(r'^\s*wear\s*\{', multiLine: true).hasMatch(gradle), isFalse);
       expect(gradle.contains('kotlin-wearable'), isFalse);
     });
 
     test('wear build target is gone from CI', () {
-      for (final path in [
-        '.github/workflows/build.yml',
-        'scripts/ci-build.sh',
-        'scripts/ci-release.sh',
-      ]) {
-        final content = File(path).readAsStringSync();
-        expect(content.contains('android-wear'), isFalse,
-            reason: 'android-wear still referenced in $path');
-        expect(content.contains('main_wear'), isFalse,
-            reason: 'main_wear still referenced in $path');
-      }
+      final content = File('.github/workflows/build.yml').readAsStringSync();
+      expect(content.contains('android-wear'), isFalse);
+      expect(content.contains('main_wear'), isFalse);
+      expect(File('scripts/ci-build.sh').existsSync(), isFalse);
+      expect(File('scripts/ci-release.sh').existsSync(), isFalse);
     });
   });
 }

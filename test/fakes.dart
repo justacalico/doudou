@@ -155,9 +155,6 @@ class FakePlaybackDiagnosticsService extends PlaybackDiagnosticsService {
 }
 
 class FakeSettingsScreenController extends SettingsScreenController {
-  @override
-  bool isNightlyBuild = false;
-
   ServerType serverType = ServerType.youtubeMusic;
   MusicBackend? backend;
 

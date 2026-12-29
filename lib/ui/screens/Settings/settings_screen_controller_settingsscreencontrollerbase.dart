@@ -49,8 +49,6 @@ mixin _SettingsScreenControllerBase on GetxController {
   String get currentVersion =>
       _currentVersion.value.isEmpty ? '0.0.0' : _currentVersion.value;
 
-  bool get isNightlyBuild => kIsNightly;
-
   /// Local servers plus the ones the connected sync server hands out.
   /// Anything that picks or resolves a backend reads from here; only the
   /// local half is ever written to AppPrefs.
