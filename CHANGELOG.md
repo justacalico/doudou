@@ -4,6 +4,12 @@ All notable changes to Doudou are recorded here. This file consolidates the
 previously per-version files that lived under `changelog/`.
 
 - - -
+## v24.1.0 - 2026-12-29
+#### Features
+- 重构应用更新检查 - (671902f) - HttpAnimations
+
+- - -
+
 ## 24.0.0
 
 - Reworked releases for solo maintenance. cocogitto now creates versions and tags on main, manual and nightly pipelines are gone, platform artifacts only build for release tags, and GitHub artifacts sync back to GitLab Releases with changelog notes and checksums.
