@@ -2,30 +2,7 @@ name: Build and Release
 
 on:
   push:
-    branches: [main]
     tags: ['v*']
-  pull_request:
-    branches: [main]
-  schedule:
-    - cron: '0 2 * * *'
-  workflow_dispatch:
-    inputs:
-      build_all:
-        description: 'Build all variants (tv, playstore, arm, windows, macos, ios). If unchecked only phone and linux x64 are built.'
-        type: boolean
-        default: true
-      create_release:
-        description: 'Publish a release from this build'
-        type: boolean
-        default: false
-      merge_request_id:
-        description: 'Merge request ID to embed in the build (development builds only)'
-        type: string
-        default: ''
-      merge_request_url:
-        description: 'Merge request URL to embed in the build (development builds only)'
-        type: string
-        default: ''
 
 permissions:
   contents: write
@@ -38,45 +15,24 @@ jobs:
     name: Setup build matrix
     runs-on: ubuntu-latest
     outputs:
-      build_all: ${{ steps.matrix.outputs.build_all }}
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - name: Determine build matrix
         id: matrix
         shell: bash
         run: |
-          if [ -n "${{ inputs.build_all }}" ]; then
-            BUILD_ALL="${{ inputs.build_all }}"
-          elif [ "${{ github.ref_type }}" = "tag" ] || \
-               [ "${{ github.event_name }}" = "push" ] || \
-               [ "${{ github.event_name }}" = "pull_request" ] || \
-               [ "${{ github.event_name }}" = "schedule" ]; then
-            BUILD_ALL="true"
-          else
-            BUILD_ALL="false"
-          fi
-          echo "build_all=$BUILD_ALL" >> "$GITHUB_OUTPUT"
-
-          always='[
+          matrix='[
             {"target":"android-phone","os":"ubuntu-latest","artifact":"doudou-phone"},
-            {"target":"linux-x64","os":"ubuntu-latest","artifact":"doudou-linux-x64"}
+            {"target":"android-phone-playstore","os":"ubuntu-latest","artifact":"doudou-phone-playstore"},
+            {"target":"android-tv-playstore","os":"ubuntu-latest","artifact":"doudou-tv-playstore"},
+            {"target":"android-tv","os":"ubuntu-latest","artifact":"doudou-tv"},
+            {"target":"linux-x64","os":"ubuntu-latest","artifact":"doudou-linux-x64"},
+            {"target":"linux-arm64","os":"ubuntu-24.04-arm","artifact":"doudou-linux-arm64"},
+            {"target":"windows","os":"windows-latest","artifact":"doudou-windows"},
+            {"target":"macos","os":"macos-latest","artifact":"doudou-macos"},
+            {"target":"ios","os":"macos-latest","artifact":"doudou-ios"}
           ]'
-
-          if [ "$BUILD_ALL" = "true" ]; then
-            extra='[
-              {"target":"android-phone-playstore","os":"ubuntu-latest","artifact":"doudou-phone-playstore"},
-              {"target":"android-tv-playstore","os":"ubuntu-latest","artifact":"doudou-tv-playstore"},
-              {"target":"android-tv","os":"ubuntu-latest","artifact":"doudou-tv"},
-              {"target":"linux-arm64","os":"ubuntu-24.04-arm","artifact":"doudou-linux-arm64"},
-              {"target":"windows","os":"windows-latest","artifact":"doudou-windows"},
-              {"target":"macos","os":"macos-latest","artifact":"doudou-macos"},
-              {"target":"ios","os":"macos-latest","artifact":"doudou-ios"}
-            ]'
-            matrix=$(echo "$always $extra" | jq -s -c '{include: add}')
-          else
-            matrix=$(echo "$always" | jq -c '{include: .}')
-          fi
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(echo "$matrix" | jq -c '{include: .}')" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.target }}
@@ -86,8 +42,6 @@ jobs:
     continue-on-error: false
     env:
       APPIMAGE_EXTRACT_AND_RUN: "1"
-      MERGE_REQUEST_ID: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || inputs.merge_request_id || '' }}
-      MERGE_REQUEST_URL: ${{ github.event_name == 'pull_request' && github.event.pull_request.html_url || inputs.merge_request_url || '' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
@@ -100,11 +54,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Stamp version with CI build number
+      - name: Read release version
         id: version
         shell: bash
         run: |
-          bash scripts/stamp-ci-version.sh pubspec.yaml "${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          VERSION=$(grep '^version: ' pubspec.yaml | sed 's/^version: //; s/+.*//')
+          BUILD_NUMBER=$(grep '^version: ' pubspec.yaml | sed -n 's/.*+//p')
+          if [ -z "$BUILD_NUMBER" ]; then
+            echo "pubspec.yaml has no build number; cocogitto bump hook did not run" >&2
+            exit 1
+          fi
+          TAG="${GITHUB_REF#refs/tags/}"
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "tag $TAG does not match pubspec version v$VERSION" >&2
+            exit 1
+          fi
+          SUBJECT=$(git log -1 --format=%s)
+          if [ "$SUBJECT" != "chore(version): v$VERSION" ]; then
+            echo "tag $TAG is not on a cocogitto version commit: $SUBJECT" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
           echo "build_date=$(date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java 17
@@ -198,7 +169,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Non-main branches and non-tag refs only get debug/unsigned builds.
           if [ "${{ github.ref }}" != "refs/heads/main" ] && [[ ! "${{ github.ref }}" =~ ^refs/tags/ ]]; then
             echo "signing=debug" >> "$GITHUB_OUTPUT"
             echo "Non-main branch, using debug signing only"
@@ -333,27 +303,9 @@ jobs:
           BUILD_DATE: ${{ steps.version.outputs.build_date }}
           _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS: 1
           SIGNING: ${{ steps.signing.outputs.signing }}
-          GH_REF: ${{ github.ref }}
-          GH_EVENT_NAME: ${{ github.event_name }}
-          GH_CREATE_RELEASE: ${{ inputs.create_release }}
         run: |
           set -euo pipefail
           mkdir -p artifacts
-
-          MR_DART_DEFINES=()
-          if [ -n "${MERGE_REQUEST_ID:-}" ]; then
-            MR_DART_DEFINES+=(--dart-define=MERGE_REQUEST_ID="$MERGE_REQUEST_ID")
-            MR_DART_DEFINES+=(--dart-define=MERGE_REQUEST_URL="$MERGE_REQUEST_URL")
-          fi
-
-          NIGHTLY=false
-          if [ "$GH_REF" = "refs/heads/main" ]; then
-            if [ "$GH_EVENT_NAME" = "push" ] || [ "$GH_EVENT_NAME" = "schedule" ]; then
-              NIGHTLY=true
-            elif [ "$GH_EVENT_NAME" = "workflow_dispatch" ] && [ "$GH_CREATE_RELEASE" != "true" ]; then
-              NIGHTLY=true
-            fi
-          fi
 
           build_apk() {
             local flavor="$1" name="$2"; shift 2
@@ -362,7 +314,7 @@ jobs:
               build_mode="debug"
               mode_dir="Debug"
             fi
-            flutter build apk --"$build_mode" --flavor "$flavor" "$@" --build-name="$VERSION" --build-number="$BUILD_NUMBER" --dart-define=NIGHTLY="$NIGHTLY" "${MR_DART_DEFINES[@]+"${MR_DART_DEFINES[@]}"}"
+            flutter build apk --"$build_mode" --flavor "$flavor" "$@" --build-name="$VERSION" --build-number="$BUILD_NUMBER"
             cp "build/app/outputs/flutter-apk/app-${flavor}-${build_mode}.apk" \
                "artifacts/doudou-${name}-${VERSION}-${BUILD_DATE}.apk"
           }
@@ -374,7 +326,7 @@ jobs:
               build_mode="debug"
               mode_dir="Debug"
             fi
-            flutter build appbundle --"$build_mode" --flavor "$flavor" "$@" --build-name="$VERSION" --build-number="$BUILD_NUMBER" --dart-define=NIGHTLY="$NIGHTLY" "${MR_DART_DEFINES[@]+"${MR_DART_DEFINES[@]}"}"
+            flutter build appbundle --"$build_mode" --flavor "$flavor" "$@" --build-name="$VERSION" --build-number="$BUILD_NUMBER"
             cp "build/app/outputs/bundle/${flavor}${mode_dir}/app-${flavor}-${build_mode}.aab" \
                "artifacts/doudou-${name}-${VERSION}-${BUILD_DATE}.aab"
           }
@@ -396,7 +348,7 @@ jobs:
               build_aab tv tv --dart-define=PLAYSTORE=false --dart-define=TV=true
               ;;
             linux-x64)
-              flutter build linux --release --build-name="$VERSION" --dart-define=NIGHTLY="$NIGHTLY" "${MR_DART_DEFINES[@]+"${MR_DART_DEFINES[@]}"}"
+              flutter build linux --release --build-name="$VERSION"
               cd build/linux/x64/release && zip -r "$GITHUB_WORKSPACE/artifacts/doudou-linux-x64-${VERSION}-${BUILD_DATE}.zip" bundle/ && cd "$GITHUB_WORKSPACE"
               export PATH="$PATH:$HOME/.pub-cache/bin"
               dart pub global activate fastforge
@@ -408,7 +360,7 @@ jobs:
               find dist -name "*.AppImage" -exec cp {} "artifacts/doudou-linux-x86_64-${VERSION}-${BUILD_DATE}.AppImage" \; 2>/dev/null || true
               ;;
             linux-arm64)
-              flutter build linux --release --build-name="$VERSION" --dart-define=NIGHTLY="$NIGHTLY" "${MR_DART_DEFINES[@]+"${MR_DART_DEFINES[@]}"}"
+              flutter build linux --release --build-name="$VERSION"
               cd build/linux/arm64/release && zip -r "$GITHUB_WORKSPACE/artifacts/doudou-linux-arm64-${VERSION}-${BUILD_DATE}.zip" bundle/ && cd "$GITHUB_WORKSPACE"
               export PATH="$PATH:$HOME/.pub-cache/bin"
               export PUB_CACHE="$HOME/.pub-cache"
@@ -421,15 +373,15 @@ jobs:
               find dist -name "*.AppImage" -exec cp {} "artifacts/doudou-linux-aarch64-${VERSION}-${BUILD_DATE}.AppImage" \; 2>/dev/null || true
               ;;
             windows)
-              flutter build windows --release --dart-define=NIGHTLY="$NIGHTLY" "${MR_DART_DEFINES[@]+"${MR_DART_DEFINES[@]}"}"
+              flutter build windows --release
               7z a "artifacts/doudou-windows-x64-${VERSION}-${BUILD_DATE}.zip" "build/windows/x64/runner/Release"
               ;;
             macos)
               flutter config --enable-macos-desktop
-              flutter build macos --release --build-name="$VERSION" --dart-define=NIGHTLY="$NIGHTLY" "${MR_DART_DEFINES[@]+"${MR_DART_DEFINES[@]}"}"
+              flutter build macos --release --build-name="$VERSION"
               ;;
             ios)
-              flutter build ios --release --no-codesign --dart-define=NIGHTLY="$NIGHTLY" "${MR_DART_DEFINES[@]+"${MR_DART_DEFINES[@]}"}"
+              flutter build ios --release --no-codesign
               ;;
             *)
               echo "Unknown target: ${{ matrix.target }}" >&2
@@ -468,7 +420,7 @@ jobs:
           [Setup]
           AppName=Doudou
           AppVersion=${{ steps.version.outputs.version }}
-          AppPublisher=Openlyst
+          AppPublisher=HttpAnimations
           DefaultDirName={autopf}\Doudou
           DefaultGroupName=Doudou
           OutputDir=artifacts
@@ -521,99 +473,11 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
 
-  nightly:
-    name: Nightly Release
-    runs-on: ubuntu-latest
-    needs: build
-    # Skip on tag pushes (handled by the release job), PR builds, and manual
-    # dispatches with create_release checked (those go to the release job).
-    # On manual dispatch without create_release, publish a nightly build.
-    if: ${{ !cancelled() && contains(needs.build.result, 'success') && github.ref == 'refs/heads/main' && inputs.merge_request_id == '' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.create_release == false)) }}
-    permissions:
-      contents: write
-    outputs:
-      release_tag: ${{ steps.meta.outputs.release_tag }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Determine release tag
-        id: meta
-        run: echo "release_tag=nightly" >> "$GITHUB_OUTPUT"
-
-      - name: Move nightly tag to current commit
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git fetch --tags --force
-          git tag -f nightly "$GITHUB_SHA"
-          git push -f origin nightly
-
-      - name: Read version from pubspec
-        id: version
-        run: |
-          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //g' | cut -d'+' -f1)
-          BUILD_DATE=$(date +%Y-%m-%d)
-          SHORT_SHA="${GITHUB_SHA::7}"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "build_date=$BUILD_DATE" >> "$GITHUB_OUTPUT"
-          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
-
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-
-      - name: Prepare release assets
-        run: |
-          mkdir -p release-assets
-          find artifacts -type f \( -name "*.apk" -o -name "*.aab" -o -name "*.tar.gz" -o -name "*.zip" -o -name "*.ipa" -o -name "*.exe" -o -name "*.deb" -o -name "*.rpm" -o -name "*.AppImage" \) -exec cp {} release-assets/ \;
-          ls -la release-assets/
-
-      - name: Generate SHA256 checksums
-        working-directory: release-assets
-        run: |
-          sha256sum * > ../SHA256SUMS.txt
-          cat ../SHA256SUMS.txt
-
-      - name: Delete existing nightly assets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if gh release view nightly -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release view nightly -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | while read -r asset; do
-              [ -n "$asset" ] && gh release delete-asset nightly -R "$GITHUB_REPOSITORY" "$asset" --yes 2>/dev/null || true
-            done
-          fi
-
-      - name: Update nightly release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: nightly
-          name: Nightly Build
-          body: |
-            Automated nightly build from commit ${{ github.sha }}
-
-            **Branch:** ${{ github.ref_name }}
-            **Version:** ${{ steps.version.outputs.version }}
-            **Build:** #${{ github.run_number }}
-            **Date:** ${{ steps.version.outputs.build_date }}
-            **Commit:** ${{ github.sha }}
-
-            > This release is automatically updated on every push. Artifacts are untested nightly builds.
-          files: |
-            release-assets/*
-            SHA256SUMS.txt
-          prerelease: true
-          make_latest: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
   release:
     name: Release
     runs-on: ubuntu-latest
     needs: build
-    if: ${{ !cancelled() && contains(needs.build.result, 'success') && inputs.merge_request_id == '' && (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.create_release == true)) }}
+    if: ${{ !cancelled() && contains(needs.build.result, 'success') }}
     permissions:
       contents: write
     outputs:
@@ -641,24 +505,6 @@ jobs:
             echo "release_tag=v${{ steps.version.outputs.version }}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Create version tag
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.create_release == true }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git fetch --tags --force
-          TAG="${{ steps.meta.outputs.release_tag }}"
-          if git rev-parse "$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists at $(git rev-parse "$TAG")"
-            if [ "$(git rev-parse "$TAG")" != "$GITHUB_SHA" ]; then
-              echo "Tag $TAG exists on a different commit, not overwriting" >&2
-              exit 1
-            fi
-          else
-            git tag "$TAG" "$GITHUB_SHA"
-            git push origin "$TAG"
-          fi
-
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
@@ -674,64 +520,34 @@ jobs:
         working-directory: release-assets
         run: |
           sha256sum * > ../SHA256SUMS.txt
+          cp ../SHA256SUMS.txt .
           cat ../SHA256SUMS.txt
 
+      - name: Build release notes
+        run: bash scripts/build-release-notes.sh "${{ steps.meta.outputs.release_tag }}" CHANGELOG.md release-notes.md
+
       - name: Create release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.meta.outputs.release_tag }}
-          name: Doudou ${{ steps.meta.outputs.release_tag }}
-          generate_release_notes: true
-          body: |
-            ## Doudou v${{ steps.version.outputs.version }}
-
-            **Build:** #${{ github.run_number }}
-            **Date:** ${{ steps.version.outputs.build_date }}
-            **Commit:** ${{ github.sha }}
-
-            ### Artifacts
-            - Android Phone: APK + AAB (release signed)
-            - Android Play Store: AAB (release signed)
-            - Android TV: APK + AAB (release signed)
-            - Android TV Play Store: APK + AAB (release signed)
-            - Linux x64: zip + deb + rpm + AppImage
-            - Linux arm64: zip + deb + rpm + AppImage
-            - Windows: zip + installer
-            - macOS: zip (unsigned)
-            - iOS: IPA (unsigned)
-
-            ### Verification
-            SHA256 checksums are in `SHA256SUMS.txt`. Verify with:
-            ```
-            sha256sum -c SHA256SUMS.txt --ignore-missing
-            ```
-          files: |
+        run: |
+          gh release create "${{ steps.meta.outputs.release_tag }}" \
+            --title "Doudou ${{ steps.meta.outputs.release_tag }}" \
+            --notes-file release-notes.md \
             release-assets/*
-            SHA256SUMS.txt
-          prerelease: false
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   gitlab-sync:
-    name: Trigger GitLab sync
+    name: Sync release to GitLab
     runs-on: ubuntu-latest
-    needs: [nightly, release]
-    if: always() && (needs.nightly.result == 'success' || needs.release.result == 'success')
+    timeout-minutes: 180
+    needs: [release]
+    if: always() && needs.release.result == 'success'
     steps:
-      - name: Determine release tag
-        id: meta
-        run: |
-          if [ "${{ needs.release.result }}" = "success" ]; then
-            echo "release_tag=${{ needs.release.outputs.release_tag }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "release_tag=${{ needs.nightly.outputs.release_tag }}" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Trigger GitLab sync pipeline
-        run: |
-          curl -fsSL --max-time 30 --retry 2 -X POST \
-            -F token="${{ secrets.GITLAB_TRIGGER_TOKEN }}" \
-            -F ref=main \
-            -F "variables[GITHUB_RUN_ID]=${{ github.run_id }}" \
-            -F "variables[RELEASE_TAG]=${{ steps.meta.outputs.release_tag }}" \
-            "https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/trigger/pipeline"
+      - uses: actions/checkout@v4
 
+      - name: Trigger GitLab release sync and verify
+        env:
+          GITLAB_TRIGGER_TOKEN: ${{ secrets.GITLAB_TRIGGER_TOKEN }}
+          GITLAB_PROJECT_ID: ${{ secrets.GITLAB_PROJECT_ID }}
+          RELEASE_TAG: ${{ needs.release.outputs.release_tag }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: bash scripts/sync-gitlab-release.sh
