@@ -11,7 +11,6 @@ import 'package:doudou/ui/widgets/add_to_playlist.dart';
 import 'package:doudou/ui/widgets/additional_operation_dialog.dart';
 import 'package:doudou/ui/widgets/backup_dialog.dart';
 import 'package:doudou/ui/widgets/create_playlist_dialog.dart';
-import 'package:doudou/ui/widgets/dev_merge_request_dialog.dart';
 import 'package:doudou/ui/widgets/export_file_dialog.dart';
 import 'package:doudou/ui/widgets/link_piped.dart';
 import 'package:doudou/ui/widgets/lyrics_dialog.dart';
@@ -59,8 +58,7 @@ void main() {
     await Hive.openBox('LibraryPlaylists');
     await Hive.openBox('LIBFAV');
     await Hive.openBox('LIBRP');
-    Directory('/tmp/doudou_golden_support/Music')
-        .createSync(recursive: true);
+    Directory('/tmp/doudou_golden_support/Music').createSync(recursive: true);
   });
 
   tearDownAll(() async {
@@ -69,8 +67,7 @@ void main() {
   });
 
   setUp(() async {
-    deps = await installGoldenDeps(
-        settings: GoldenSettingsScreenController());
+    deps = await installGoldenDeps(settings: GoldenSettingsScreenController());
     Get.put<PlaylistScreenController>(FakePlaylistScreenController());
     Get.put<HomeScreenController>(FakeHomeScreenController());
     Get.put<LibraryPlaylistsController>(FakeLibraryPlaylistsController());
@@ -89,20 +86,6 @@ void main() {
       settle: false,
     );
     await expectGolden(tester, 'new_version_dialog');
-  });
-
-  testWidgets('dev merge request dialog', (tester) async {
-    await pumpGolden(
-      tester,
-      const Center(
-        child: DevMergeRequestDialog(
-          mergeRequestId: '!42',
-          mergeRequestUrl: 'https://gitlab.com/Openlyst/doudou/-/merge_requests/42',
-        ),
-      ),
-      size: const Size(700, 500),
-    );
-    await expectGolden(tester, 'dev_merge_request_dialog');
   });
 
   testWidgets('mcp server dialog', (tester) async {

@@ -19,22 +19,16 @@ Widget _wrap(Widget child) {
 }
 
 void main() {
-  testWidgets('AppInfoHeader shows the nightly build badge', (tester) async {
+  testWidgets(
+      'AppInfoHeader shows the app name and version without a nightly badge',
+      (tester) async {
     await tester.pumpWidget(
-      _wrap(const AppInfoHeader(version: '22.0.0', isNightly: true)),
+      _wrap(const AppInfoHeader(version: '24.0.0')),
     );
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.nights_stay), findsOneWidget);
-    expect(find.text('Nightly build'), findsOneWidget);
-  });
-
-  testWidgets('AppInfoHeader hides the nightly build badge', (tester) async {
-    await tester.pumpWidget(
-      _wrap(const AppInfoHeader(version: '22.0.0', isNightly: false)),
-    );
-    await tester.pumpAndSettle();
-
+    expect(find.text('Doudou'), findsOneWidget);
+    expect(find.text('24.0.0'), findsOneWidget);
     expect(find.byIcon(Icons.nights_stay), findsNothing);
     expect(find.text('Nightly build'), findsNothing);
   });

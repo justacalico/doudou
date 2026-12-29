@@ -10,7 +10,6 @@ import 'package:doudou/ui/widgets/library_bookmark_icon.dart';
 import 'package:doudou/ui/widgets/loader.dart';
 import 'package:doudou/ui/widgets/mini_player_progress_bar.dart';
 import 'package:doudou/ui/widgets/modified_text_field.dart';
-import 'package:doudou/ui/widgets/nightly_build_badge.dart';
 import 'package:doudou/ui/widgets/page_title.dart';
 import 'package:doudou/ui/widgets/scroll_to_hide.dart';
 import 'package:doudou/services/tv_service.dart';
@@ -112,15 +111,6 @@ void main() {
       size: const Size(600, 160),
     );
     await expectGolden(tester, 'page_title');
-  });
-
-  testWidgets('nightly build badge', (tester) async {
-    await pumpGolden(
-      tester,
-      const Center(child: NightlyBuildBadge(isNightly: true, label: 'nightly')),
-      size: const Size(300, 120),
-    );
-    await expectGolden(tester, 'nightly_badge');
   });
 
   testWidgets('library bookmark icon', (tester) async {

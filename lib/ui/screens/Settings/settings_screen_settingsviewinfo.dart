@@ -9,7 +9,6 @@ mixin _SettingsViewInfoMixin on __SettingsViewStateBase {
     return [
       AppInfoHeader(
         version: settings.currentVersion,
-        isNightly: settings.isNightlyBuild,
         onLongPress: () {
           if (kIsPlayStore && !ytmProviderUnlocked) {
             ytmProviderUnlocked = true;
@@ -75,12 +74,10 @@ class AppInfoHeader extends StatelessWidget {
   const AppInfoHeader({
     super.key,
     required this.version,
-    required this.isNightly,
     this.onLongPress,
   });
 
   final String version;
-  final bool isNightly;
   final VoidCallback? onLongPress;
 
   @override
@@ -117,13 +114,6 @@ class AppInfoHeader extends StatelessWidget {
                   color: colors.textTertiary,
                 ),
               ),
-              if (isNightly) ...[
-                const SizedBox(height: DoudouSpace.s2),
-                NightlyBuildBadge(
-                  isNightly: isNightly,
-                  label: context.l10n.nightlyBuild,
-                ),
-              ],
             ],
           ),
         ],

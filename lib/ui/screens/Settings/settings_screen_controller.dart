@@ -24,6 +24,7 @@ import '/services/export_service.dart';
 import '../Library/library_controller.dart';
 import '../../widgets/snackbar.dart';
 import '../../../utils/helper.dart';
+import '../../../utils/update_checker.dart';
 import '/services/music_service.dart';
 import '/ui/player/player_controller.dart';
 import '../Home/home_screen_controller.dart';
@@ -49,8 +50,6 @@ part 'settings_screen_controller_settingsui.dart';
 
 const bool kIsPlayStore =
     bool.fromEnvironment('PLAYSTORE', defaultValue: false);
-
-const bool kIsNightly = bool.fromEnvironment('NIGHTLY', defaultValue: false);
 
 enum SidebarMode { auto, collapsed, expanded }
 

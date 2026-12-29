@@ -26,7 +26,6 @@ import '/services/music_service.dart';
 import '/services/tv_service.dart';
 import '/ui/navigator.dart';
 import '/ui/player/player_controller.dart';
-import '/ui/widgets/dev_merge_request_dialog.dart';
 import 'ui/screens/Settings/settings_screen_controller.dart';
 import '/ui/utils/text_scale.dart';
 import '/ui/utils/theme_controller.dart';
@@ -83,15 +82,14 @@ class MyApp extends StatelessWidget {
       statusBarBrightness: Brightness.dark,
     ));
     return GetX<AppSettingsController>(builder: (settingsController) {
-      final desiredPerf =
-          settingsController.settings.value.perfMonitorEnabled;
+      final desiredPerf = settingsController.settings.value.perfMonitorEnabled;
       if (_perfMonitor.enabled.value != desiredPerf) {
         _perfMonitor.enabled.value = desiredPerf;
       }
       return GetMaterialApp(
         title: 'Doudou',
         scrollBehavior: PlaylistAlbumScrollBehaviour(),
-        home: const DevMergeRequestWrapper(child: ScreenNavigation()),
+        home: const ScreenNavigation(),
         debugShowCheckedModeBanner: false,
         locale: settingsController.settings.value.locale,
         fallbackLocale: const Locale("en", "AU"),

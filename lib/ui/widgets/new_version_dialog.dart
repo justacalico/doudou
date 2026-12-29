@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../screens/Home/home_screen_controller.dart';
+import '/utils/update_checker.dart';
 import 'common_dialog_widget.dart';
 
 class NewVersionDialog extends StatelessWidget {
@@ -16,7 +17,7 @@ class NewVersionDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    
+
     return CommonDialog(
       child: Container(
         constraints: const BoxConstraints(minHeight: 280, maxHeight: 380),
@@ -51,7 +52,8 @@ class NewVersionDialog extends StatelessWidget {
                 child: Text(
                   '${context.l10n.version} $latestVersion',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    color: theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.7),
+                    color: theme.textTheme.bodyMedium?.color
+                        ?.withValues(alpha: 0.7),
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -63,9 +65,11 @@ class NewVersionDialog extends StatelessWidget {
                 Expanded(
                   child: FilledButton.icon(
                     onPressed: () {
-                      const url = _isPlayStore
+                      final url = _isPlayStore
                           ? 'https://play.google.com/store/apps/details?id=gitlab.openlyst.doudou'
-                          : 'https://openlyst.ink/apps/doudou';
+                          : latestVersion?.isNotEmpty == true
+                              ? doudouReleaseUrl(latestVersion!)
+                              : doudouReleasesUrl;
                       launchUrl(
                         Uri.parse(url),
                         mode: LaunchMode.externalApplication,
@@ -85,8 +89,10 @@ class NewVersionDialog extends StatelessWidget {
                   child: FilledButton(
                     onPressed: () => Navigator.of(context).pop(),
                     style: FilledButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-                      foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+                      backgroundColor:
+                          Theme.of(context).colorScheme.surfaceContainerHighest,
+                      foregroundColor:
+                          Theme.of(context).colorScheme.onSurfaceVariant,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -113,7 +119,8 @@ class NewVersionDialog extends StatelessWidget {
                 GestureDetector(
                   onTap: () {
                     final controller = Get.find<HomeScreenController>();
-                    controller.onChangeVersionVisibility(!controller.showVersionDialog.value);
+                    controller.onChangeVersionVisibility(
+                        !controller.showVersionDialog.value);
                   },
                   child: Text(
                     context.l10n.dontShowInfoAgain,

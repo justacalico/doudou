@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '/ui/navigator.dart';
@@ -305,43 +304,6 @@ void sortArtist(
     artistList.addAll(reversed);
   }
 }
-
-const _openlystLatestUrl = 'https://openlyst.ink/api/v1/apps/doudou/latest';
-
-/// Returns the latest version string if a newer version is available, null otherwise (OpenLyst API).
-Future<String?> newVersionCheck(String currentVersion) async {
-  try {
-    final res = await Dio().get(_openlystLatestUrl);
-    final data = res.data;
-    if (data is! Map || data['success'] != true) return null;
-    final versionData = data['data'];
-    if (versionData is! Map) return null;
-    final latest = versionData['version'] as String?;
-    if (latest == null || latest.isEmpty) return null;
-    return _isNewerVersion(latest, currentVersion) ? latest : null;
-  } catch (e) {
-    return null;
-  }
-}
-
-bool _isNewerVersion(String latest, String current) {
-  final cur = current
-      .replaceFirst(RegExp(r'^[Vv]'), '')
-      .split('.')
-      .map(_parseInt)
-      .toList();
-  final lat = latest.split('.').map(_parseInt).toList();
-  final len = lat.length > cur.length ? lat.length : cur.length;
-  for (var i = 0; i < len; i++) {
-    final l = i < lat.length ? lat[i] : 0;
-    final c = i < cur.length ? cur[i] : 0;
-    if (l > c) return true;
-    if (l < c) return false;
-  }
-  return false;
-}
-
-int _parseInt(String s) => int.tryParse(s.trim()) ?? 0;
 
 String getTimeString(Duration time) {
   final minutes = time.inMinutes.remainder(Duration.minutesPerHour).toString();
