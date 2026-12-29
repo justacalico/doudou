@@ -29,15 +29,23 @@ jobs:
           channel: ${{ env.FLUTTER_CHANNEL }}
           cache: true
 
-      - name: Stamp version with CI build number
-        shell: bash
-        run: bash scripts/stamp-ci-version.sh pubspec.yaml "${{ github.run_number }}"
-
       - name: Flutter doctor
         run: flutter doctor -v
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Run script tests
+        run: |
+          for test_file in test/scripts/*_test.sh; do
+            bash "$test_file"
+          done
+
+      - name: Run release workflow tests
+        run: python3 -m unittest test/scripts/release_workflow_test.py test/scripts/gitlab_ci_test.py
+
+      - name: Run static landing tests
+        run: python3 -m unittest landing/test_static_landing.py
 
       - name: Run tests with coverage
         run: flutter test --coverage --reporter expanded

@@ -1,65 +1,118 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+_CI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
+[ -f "$_CI_DIR/ci.env" ] && . "$_CI_DIR/ci.env"
+
 export PATH="$HOME/.local/bin:$PATH"
 
 RELEASE_TAG="${RELEASE_TAG:-}"
 GITHUB_RUN_ID="${GITHUB_RUN_ID:-}"
 PROJECT_DIR="${CI_PROJECT_DIR:-$PWD}"
+GITHUB_REPO="${GITHUB_REPO:?set GITHUB_REPO in scripts/ci.env}"
 
 cd "$PROJECT_DIR"
 
-# Determine which GitHub release to sync.
 if [ -z "$RELEASE_TAG" ]; then
-  RELEASE_TAG=$(gh release view -R justacalico/doudou --json tagName -q .tagName)
+  RELEASE_TAG=$(gh release view -R "$GITHUB_REPO" --json tagName -q .tagName)
 fi
 
 echo "Syncing GitHub release: $RELEASE_TAG"
 
-# Download assets from the GitHub release.
-rm -rf release-assets SHA256SUMS.txt
-mkdir -p release-assets
-gh release download "$RELEASE_TAG" -R justacalico/doudou --dir release-assets
+RELEASE_COMMIT=$(gh api "repos/$GITHUB_REPO/commits?sha=$RELEASE_TAG&per_page=1" -q '.[0].sha' 2>/dev/null || true)
+if [ -z "$RELEASE_COMMIT" ]; then
+  echo "Could not resolve tag $RELEASE_TAG on GitHub" >&2
+  exit 1
+fi
 
-# Fetch GitHub Actions job logs if a run ID was provided.
+rm -rf release-assets SHA256SUMS.txt release-changelog.md release-notes.md
+mkdir -p release-assets
+sh "$_CI_DIR/retry.sh" 5 gh release download "$RELEASE_TAG" -R "$GITHUB_REPO" --dir release-assets --clobber
+if ! find release-assets -mindepth 1 -maxdepth 1 -type f | grep -q .; then
+  echo "GitHub release $RELEASE_TAG has no assets" >&2
+  exit 1
+fi
+
 if [ -n "$GITHUB_RUN_ID" ]; then
-  gh run view "$GITHUB_RUN_ID" -R justacalico/doudou --log > github-logs.txt 2>/dev/null || true
+  gh run view "$GITHUB_RUN_ID" -R "$GITHUB_REPO" --log > github-logs.txt 2>/dev/null || true
   if [ -s github-logs.txt ]; then
     cp github-logs.txt release-assets/
   fi
 fi
 
-# Generate checksums.
+git fetch origin "+refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG" 2>/dev/null || true
+if ! git show "$RELEASE_TAG:CHANGELOG.md" > release-changelog.md 2>/dev/null; then
+  echo "Could not read CHANGELOG.md at $RELEASE_TAG" >&2
+  exit 1
+fi
+bash "$_CI_DIR/build-release-notes.sh" "$RELEASE_TAG" release-changelog.md release-notes.md
+
 cd release-assets
-sha256sum * > "$PROJECT_DIR/SHA256SUMS.txt"
+: > "$PROJECT_DIR/SHA256SUMS.txt"
+for file in *; do
+  [ "$file" = "SHA256SUMS.txt" ] && continue
+  [ -f "$file" ] || continue
+  sha256sum "$file" >> "$PROJECT_DIR/SHA256SUMS.txt"
+done
 cd "$PROJECT_DIR"
 cp SHA256SUMS.txt release-assets/
-
 ls -la release-assets/
 
-# Remove any stale GitLab release, tag and generic package so the
-# package-registry upload does not collide with existing assets and the release
-# is recreated at the current commit.
 glab release delete "$RELEASE_TAG" -R "$CI_PROJECT_PATH" -y 2>/dev/null || true
 PKG_ID=$(glab api "projects/$CI_PROJECT_ID/packages?package_name=release-assets&package_version=$RELEASE_TAG" 2>/dev/null | jq -r '.[0].id // empty')
 if [ -n "$PKG_ID" ] && [ "$PKG_ID" != "null" ]; then
   glab api --method DELETE "projects/$CI_PROJECT_ID/packages/$PKG_ID" 2>/dev/null || true
+  LEFT="$PKG_ID"
+  for _ in 1 2 3 4 5; do
+    LEFT=$(glab api "projects/$CI_PROJECT_ID/packages?package_name=release-assets&package_version=$RELEASE_TAG" 2>/dev/null | jq -r '.[0].id // empty')
+    if [ -z "$LEFT" ] || [ "$LEFT" = "null" ]; then
+      break
+    fi
+    sleep 2
+  done
+  if [ -n "$LEFT" ] && [ "$LEFT" != "null" ]; then
+    echo "Could not remove existing package $LEFT for $RELEASE_TAG" >&2
+    exit 1
+  fi
 fi
 
-# Move the release tag to the current commit using an SSH deploy key.
-# The CI job token cannot modify tags, but a deploy key with write access can.
-if [ -n "${GITLAB_RELEASE_SSH_KEY:-}" ]; then
+LOCAL_TAG_COMMIT=$(git rev-parse "$RELEASE_TAG^{commit}" 2>/dev/null || true)
+if [ "$LOCAL_TAG_COMMIT" != "$RELEASE_COMMIT" ]; then
+  if [ -z "${GITLAB_RELEASE_SSH_KEY:-}" ]; then
+    echo "Tag $RELEASE_TAG is at ${LOCAL_TAG_COMMIT:-missing}, expected $RELEASE_COMMIT" >&2
+    exit 1
+  fi
   git remote add gitlab-ssh "git@gitlab.com:${CI_PROJECT_PATH}.git" 2>/dev/null || true
-  git fetch --depth=1 gitlab-ssh "$RELEASE_TAG" 2>/dev/null || true
-  git tag -f "$RELEASE_TAG" "$CI_COMMIT_SHA"
-  git push -f gitlab-ssh "$RELEASE_TAG"
+  git tag -f "$RELEASE_TAG" "$RELEASE_COMMIT"
+  sh "$_CI_DIR/retry.sh" 5 git push -f gitlab-ssh "$RELEASE_TAG"
 fi
 
-# Mirror to a GitLab release. The tag is kept the same as GitHub.
-# glab in CI will use CI_JOB_TOKEN when GLAB_ENABLE_CI_AUTOLOGIN is set.
 glab release create "$RELEASE_TAG" \
-  --name "Doudou $RELEASE_TAG" \
-  --notes "Mirrored from the GitHub release." \
-  --ref "$CI_COMMIT_SHA" \
+  --name "${APP_NAME:-Doudou} $RELEASE_TAG" \
+  --notes-file release-notes.md \
+  --ref "$RELEASE_COMMIT" \
   --use-package-registry \
   "$PROJECT_DIR/release-assets"/*
+
+RELEASE_JSON=$(glab api "projects/$CI_PROJECT_ID/releases/$RELEASE_TAG")
+RELEASE_NAME=$(printf '%s' "$RELEASE_JSON" | jq -r '.tag_name // empty')
+RELEASE_LINKS=$(printf '%s' "$RELEASE_JSON" | jq -r '(.assets.links // []) | length')
+RELEASE_NOTES=$(printf '%s' "$RELEASE_JSON" | jq -r '.description // empty')
+FIRST_CHANGE=$(awk '/^### Artifacts/ { exit } /^- / { print; exit }' release-notes.md)
+if [ "$RELEASE_NAME" != "$RELEASE_TAG" ] || [ "${RELEASE_LINKS:-0}" -lt 1 ]; then
+  echo "GitLab release $RELEASE_TAG is missing or has no assets" >&2
+  exit 1
+fi
+if ! printf '%s' "$RELEASE_NOTES" | grep -q '^## Doudou '; then
+  echo "GitLab release $RELEASE_TAG does not contain the generated changelog notes" >&2
+  exit 1
+fi
+if [ -z "$FIRST_CHANGE" ]; then
+  echo "Generated release notes for $RELEASE_TAG contain no changelog entries" >&2
+  exit 1
+fi
+if ! printf '%s' "$RELEASE_NOTES" | grep -Fq -- "$FIRST_CHANGE"; then
+  echo "GitLab release $RELEASE_TAG notes do not match the release notes file" >&2
+  exit 1
+fi
+echo "GitLab release $RELEASE_TAG confirmed ($RELEASE_LINKS assets with changelog notes)"
