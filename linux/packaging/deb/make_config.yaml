@@ -1,7 +1,7 @@
 display_name: Doudou
 package_name: doudou
 maintainer:
-  name: openlyst
+  name: HttpAnimations
 priority: optional
 section: x11
 installed_size: 20000

@@ -1,8 +1,8 @@
 icon: assets/icons/icon.png
 summary: An application to stream Music
 group: Application/Multimedia
-vendor: openlyst
-packager: openlyst
+vendor: HttpAnimations
+packager: HttpAnimations
 license: GPLv3
 url: https://gitlab.com/Openlyst/doudou
 

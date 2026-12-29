@@ -2,10 +2,10 @@
 AppId=B9F6E402-0CAE-4045-BDE6-14BD6C39C4EA
 AppVersion=1.12.2+27
 AppName=Doudou
-AppPublisher=openlyst
-AppPublisherURL=https://gitlab.com/openlyst/doudou
-AppSupportURL=https://gitlab.com/openlyst/doudou
-AppUpdatesURL=https://gitlab.com/openlyst/doudou
+AppPublisher=HttpAnimations
+AppPublisherURL=https://gitlab.com/Openlyst/doudou
+AppSupportURL=https://gitlab.com/Openlyst/doudou
+AppUpdatesURL=https://gitlab.com/Openlyst/doudou
 DefaultDirName={autopf}\doudou
 DisableProgramGroupPage=yes
 OutputDir=.
