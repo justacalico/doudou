@@ -5,6 +5,10 @@ previously per-version files that lived under `changelog/`.
 
 - - -
 ## v24.1.0 - 2026-12-29
+#### Fixes
+- The Add server picker now lists Doudou server first instead of last.
+- Fixed the sync error storm after logging in to a Doudou server. When the server is unreachable the event stream now reconnects with exponential backoff instead of every five seconds, repeated library sync failures back off up to a minute, only the first failure of each streak is logged instead of spamming the console, and orphaned event stream subscriptions can no longer multiply reconnect loops. Connection failures also include the underlying cause (for example "Connection refused") instead of a bare "Server request failed".
+
 #### Features
 - 重构应用更新检查 - (671902f) - HttpAnimations
 - Added a Rust and PostgreSQL Doudou server with account management, upstream media backends, private libraries, playback state sync, media proxying, backups, imports and Docker deployment.
