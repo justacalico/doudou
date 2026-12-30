@@ -13,8 +13,8 @@ import 'package:hive/hive.dart';
 import 'dart:io';
 
 class _ManagementBackend extends DoudouServerBackend {
-  _ManagementBackend(SettingsServer server, this.meta)
-      : super(server, tokenStore: MemoryDoudouTokenStore());
+  _ManagementBackend(super.server, this.meta)
+      : super(tokenStore: MemoryDoudouTokenStore());
 
   final ServerMeta meta;
   var updateCalls = 0;

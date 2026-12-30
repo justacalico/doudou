@@ -109,8 +109,7 @@ void main() {
 
     final sync = Get.find<LibrarySyncService>();
     await sync.cachePlaylistSongs(0, 'LIBRP', const [
-      MediaItem(
-          id: 'cached-history', title: 'Cached history', extras: const {}),
+      MediaItem(id: 'cached-history', title: 'Cached history', extras: {}),
     ]);
 
     final songs =
