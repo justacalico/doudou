@@ -445,6 +445,27 @@ void main() {
     expect(event.revision, 6);
     expect(parseDoudouSseEvent(': ping'), isNull);
   });
+  test('connection failures include the underlying cause in the message',
+      () async {
+    final adapter = _FakeAdapter((request) {
+      throw DioException(
+        requestOptions: RequestOptions(),
+        type: DioExceptionType.connectionError,
+        error: 'Connection refused',
+      );
+    });
+    final dio = Dio()..httpClientAdapter = adapter;
+    final client =
+        DoudouApiClient(baseUrl: 'https://server.example', dio: dio);
+
+    try {
+      await client.meta();
+      fail('expected a DoudouApiException');
+    } on DoudouApiException catch (e) {
+      expect(e.message, contains('Connection refused'));
+    }
+  });
+
   test('memory token store round trips and deletes tokens', () async {
     final store = MemoryDoudouTokenStore();
 
