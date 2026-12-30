@@ -1,0 +1,561 @@
+use std::net::SocketAddr;
+
+use doudou_server::config::Config;
+use doudou_server::db::connect;
+use doudou_server::routes::router;
+use doudou_server::state::AppState;
+use futures_util::StreamExt;
+use reqwest::StatusCode;
+use serde_json::json;
+use uuid::Uuid;
+
+async fn test_database_url() -> Option<String> {
+    std::env::var("TEST_DATABASE_URL")
+        .ok()
+        .filter(|v| !v.is_empty())
+}
+
+async fn reset_database(pool: &sqlx::PgPool) {
+    sqlx::query("drop schema public cascade")
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query("create schema public")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+struct TestServer {
+    base: String,
+    shutdown: Option<tokio::sync::oneshot::Sender<()>>,
+}
+
+async fn spawn_server(database_url: &str) -> TestServer {
+    let pool = connect(database_url).await.unwrap();
+    reset_database(&pool).await;
+    let pool = connect(database_url).await.unwrap();
+    let mut config = Config::from_env().unwrap();
+    config.listen_addr = "127.0.0.1:0".parse().unwrap();
+    let state = AppState::new(pool, config);
+    let app = router(state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr: SocketAddr = listener.local_addr().unwrap();
+    let (shutdown, rx) = tokio::sync::oneshot::channel::<()>();
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async {
+            let _ = rx.await;
+        })
+        .await
+        .unwrap();
+    });
+    TestServer {
+        base: format!("http://{addr}"),
+        shutdown: Some(shutdown),
+    }
+}
+
+impl Drop for TestServer {
+    fn drop(&mut self) {
+        if let Some(shutdown) = self.shutdown.take() {
+            let _ = shutdown.send(());
+        }
+    }
+}
+
+fn client() -> reqwest::Client {
+    reqwest::Client::new()
+}
+
+async fn upstream_stream(headers: axum::http::HeaderMap) -> axum::response::Response {
+    let bytes = b"abcde";
+    if headers
+        .get(axum::http::header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        == Some("bytes=1-3")
+    {
+        return axum::response::Response::builder()
+            .status(axum::http::StatusCode::PARTIAL_CONTENT)
+            .header(axum::http::header::CONTENT_TYPE, "audio/mpeg")
+            .header(axum::http::header::CONTENT_RANGE, "bytes 1-3/5")
+            .body(axum::body::Body::from(&bytes[1..4]))
+            .unwrap();
+    }
+    axum::response::Response::builder()
+        .status(axum::http::StatusCode::OK)
+        .header(axum::http::header::CONTENT_TYPE, "audio/mpeg")
+        .body(axum::body::Body::from(bytes.as_slice()))
+        .unwrap()
+}
+
+async fn upstream_artwork() -> axum::response::Response {
+    axum::response::Response::builder()
+        .status(axum::http::StatusCode::OK)
+        .header(axum::http::header::CONTENT_TYPE, "image/png")
+        .body(axum::body::Body::from(b"img".as_slice()))
+        .unwrap()
+}
+
+async fn spawn_upstream() -> String {
+    let app = axum::Router::new()
+        .route("/rest/stream.view", axum::routing::get(upstream_stream))
+        .route(
+            "/rest/getCoverArt.view",
+            axum::routing::get(upstream_artwork),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    format!("http://{addr}")
+}
+
+async fn create_user(base: &str, admin_token: &str) -> String {
+    let response = client()
+        .post(format!("{base}/api/v1/admin/users"))
+        .bearer_auth(admin_token)
+        .json(&json!({"username":"listener","password":"correct horse","role":"user"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    response.json::<serde_json::Value>().await.unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+async fn login(base: &str, username: &str) -> String {
+    let response = client()
+        .post(format!("{base}/api/v1/auth/login"))
+        .json(&json!({"username":username,"password":"correct horse"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    response.json::<serde_json::Value>().await.unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+fn media(backend_id: Uuid, item: &str) -> serde_json::Value {
+    json!({
+        "backend_id": backend_id,
+        "backend_item_id": item,
+        "kind": "song",
+        "title": format!("Track {item}"),
+        "artists": ["Artist"],
+        "album": "Album",
+        "duration_seconds": 123,
+        "artwork_url": format!("subsonic-cover:cover-{item}"),
+        "metadata": {}
+    })
+}
+
+#[tokio::test]
+async fn semantic_api_enforces_roles_and_owns_library_state() {
+    let Some(database_url) = test_database_url().await else {
+        eprintln!("TEST_DATABASE_URL is not set; skipping integration test");
+        return;
+    };
+    let server = spawn_server(&database_url).await;
+    let upstream = spawn_upstream().await;
+    let http = client();
+
+    let health = http
+        .get(format!("{}/health", server.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(health.status(), StatusCode::OK);
+
+    let meta: serde_json::Value = http
+        .get(format!("{}/api/v1/meta", server.base))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(meta["setup_required"], true);
+    assert!(meta["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|v| v == "library.playlists"));
+
+    let first_setup = http
+        .post(format!("{}/api/v1/setup", server.base))
+        .json(&json!({"username":"owner","password":"correct horse"}))
+        .send();
+    let second_setup = http
+        .post(format!("{}/api/v1/setup", server.base))
+        .json(&json!({"username":"other","password":"correct horse"}))
+        .send();
+    let (first_setup, second_setup) = tokio::join!(first_setup, second_setup);
+    let mut responses = vec![first_setup.unwrap(), second_setup.unwrap()];
+    responses.sort_by_key(|response| response.status().as_u16());
+    assert_eq!(responses[0].status(), StatusCode::CREATED);
+    assert_eq!(responses[1].status(), StatusCode::CONFLICT);
+    let setup: serde_json::Value = responses.remove(0).json().await.unwrap();
+    let admin_token = setup["token"].as_str().unwrap();
+    assert_eq!(setup["user"]["role"], "admin");
+
+    let user_id = create_user(&server.base, admin_token).await;
+    assert!(Uuid::parse_str(&user_id).is_ok());
+    let user_token = login(&server.base, "listener").await;
+
+    let forbidden = http
+        .post(format!("{}/api/v1/admin/users", server.base))
+        .bearer_auth(&user_token)
+        .json(&json!({"username":"blocked","password":"correct horse","role":"user"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    let backend_response = http
+        .post(format!("{}/api/v1/backends", server.base))
+        .bearer_auth(admin_token)
+        .json(&json!({
+            "name":"Home Subsonic",
+            "kind":"subsonic",
+            "base_url":upstream,
+            "username":"music",
+            "secret":"secret",
+            "enabled":true
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(backend_response.status(), StatusCode::CREATED);
+    let backend: serde_json::Value = backend_response.json().await.unwrap();
+    assert!(backend.get("secret").is_none());
+    let backend_id = Uuid::parse_str(backend["id"].as_str().unwrap()).unwrap();
+
+    let listed: serde_json::Value = http
+        .get(format!("{}/api/v1/backends", server.base))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert!(listed[0].get("secret").is_none());
+
+    let favorite = http
+        .put(format!("{}/api/v1/favorites", server.base))
+        .bearer_auth(&user_token)
+        .json(&json!({"media": media(backend_id, "song-1")}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(favorite.status(), StatusCode::CREATED);
+    let favorite_body: serde_json::Value = favorite.json().await.unwrap();
+    let media_id = favorite_body["id"].as_str().unwrap();
+
+    let favorites: serde_json::Value = http
+        .get(format!("{}/api/v1/favorites", server.base))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(favorites["items"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        favorites["items"][0]["stream_url"].as_str().unwrap(),
+        format!("/api/v1/media/{media_id}/stream")
+    );
+
+    let invalid_cursor = http
+        .get(format!("{}/api/v1/favorites?cursor=abc", server.base))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(invalid_cursor.status(), StatusCode::BAD_REQUEST);
+    let invalid_body: serde_json::Value = invalid_cursor.json().await.unwrap();
+    assert_eq!(invalid_body["error"]["code"], "bad_request");
+
+    let negative_cursor = http
+        .get(format!("{}/api/v1/favorites?cursor=-1", server.base))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(negative_cursor.status(), StatusCode::BAD_REQUEST);
+
+    let stream_response = http
+        .get(format!("{}/api/v1/media/{media_id}/stream", server.base))
+        .bearer_auth(&user_token)
+        .header(reqwest::header::RANGE, "bytes=1-3")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(stream_response.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        stream_response.headers()[reqwest::header::CONTENT_RANGE],
+        "bytes 1-3/5"
+    );
+    assert_eq!(stream_response.bytes().await.unwrap().as_ref(), b"bcd");
+
+    let direct_artwork = http
+        .get(format!("{upstream}/rest/getCoverArt.view"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(direct_artwork.status(), StatusCode::OK);
+
+    let artwork_response = http
+        .get(format!("{}/api/v1/media/{media_id}/artwork", server.base))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap();
+    let artwork_status = artwork_response.status();
+    let artwork_body = artwork_response.bytes().await.unwrap();
+    assert_eq!(
+        artwork_status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&artwork_body)
+    );
+    assert_eq!(artwork_body.as_ref(), b"img");
+
+    let roundtrip_progress = http
+        .put(format!("{}/api/v1/playback/progress", server.base))
+        .bearer_auth(&user_token)
+        .json(&json!({
+            "media": favorite_body,
+            "position_ms": 1000,
+            "duration_ms": 123000,
+            "device_id": "linux-test"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(roundtrip_progress.status(), StatusCode::NO_CONTENT);
+    let artwork_after_roundtrip = http
+        .get(format!("{}/api/v1/media/{media_id}/artwork", server.base))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        artwork_after_roundtrip.status(),
+        StatusCode::OK,
+        "a client media round trip must not replace upstream artwork with the server proxy URL"
+    );
+
+    let mut unknown_backend_media = favorite_body.clone();
+    unknown_backend_media["backend_id"] = json!(uuid::Uuid::new_v4());
+    let unknown_backend = http
+        .put(format!("{}/api/v1/favorites", server.base))
+        .bearer_auth(&user_token)
+        .json(&json!({"media": unknown_backend_media}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unknown_backend.status(), StatusCode::BAD_REQUEST);
+
+    let unauthenticated_stream = http
+        .get(format!("{}/api/v1/media/{media_id}/stream", server.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unauthenticated_stream.status(), StatusCode::UNAUTHORIZED);
+
+    let admin_events_response = http
+        .get(format!("{}/api/v1/events?since=0", server.base))
+        .bearer_auth(admin_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(admin_events_response.status(), StatusCode::OK);
+    let mut admin_event_stream = admin_events_response.bytes_stream();
+    let mut admin_event_body = String::new();
+    for _ in 0..3 {
+        let chunk = tokio::time::timeout(
+            std::time::Duration::from_millis(500),
+            admin_event_stream.next(),
+        )
+        .await;
+        let Ok(Some(chunk)) = chunk else {
+            break;
+        };
+        admin_event_body.push_str(&String::from_utf8_lossy(&chunk.unwrap()));
+        if admin_event_body.contains("event: favorites") {
+            break;
+        }
+    }
+    assert!(admin_event_body.contains("event: ready"));
+    assert!(
+        !admin_event_body.contains("event: favorites"),
+        "private user events must not be visible to other users: {admin_event_body}"
+    );
+
+    let events_response = http
+        .get(format!("{}/api/v1/events?since=0", server.base))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(events_response.status(), StatusCode::OK);
+    let mut event_stream = events_response.bytes_stream();
+    let mut event_body = String::new();
+    for _ in 0..8 {
+        if event_body.contains("event: favorites") {
+            break;
+        }
+        let chunk = tokio::time::timeout(std::time::Duration::from_secs(2), event_stream.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        event_body.push_str(&String::from_utf8_lossy(&chunk));
+    }
+    assert!(event_body.contains("event: ready"));
+    assert!(event_body.contains("event: favorites"));
+    assert!(event_body.contains("\"revision\""));
+
+    let playlist_response = http
+        .post(format!("{}/api/v1/playlists", server.base))
+        .bearer_auth(&user_token)
+        .json(&json!({"title":"Evening","description":null}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(playlist_response.status(), StatusCode::CREATED);
+    let playlist: serde_json::Value = playlist_response.json().await.unwrap();
+    let playlist_id = playlist["id"].as_str().unwrap();
+
+    let added = http
+        .post(format!(
+            "{}/api/v1/playlists/{playlist_id}/items",
+            server.base
+        ))
+        .bearer_auth(&user_token)
+        .json(&json!({"media": media(backend_id, "song-1"), "position": null}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(added.status(), StatusCode::CREATED);
+    let playlist_items: serde_json::Value = http
+        .get(format!(
+            "{}/api/v1/playlists/{playlist_id}/items",
+            server.base
+        ))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(playlist_items["items"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        playlist_items["items"][0]["backend_item_id"]
+            .as_str()
+            .unwrap(),
+        "song-1"
+    );
+
+    let progress = http.put(format!("{}/api/v1/playback/progress", server.base))
+        .bearer_auth(&user_token)
+        .json(&json!({"media": media(backend_id, "song-1"), "position_ms": 5000, "duration_ms": 123000, "device_id": "linux-test"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(progress.status(), StatusCode::NO_CONTENT);
+
+    let queue = http.put(format!("{}/api/v1/playback/queue/linux-test", server.base))
+        .bearer_auth(&user_token)
+        .json(&json!({"device_id":"linux-test","media":[media(backend_id, "song-1")],"current_index":0,"position_ms":5000}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(queue.status(), StatusCode::OK);
+
+    let download = http.put(format!("{}/api/v1/downloads", server.base))
+        .bearer_auth(&user_token)
+        .json(&json!({"device_id":"linux-test","media":media(backend_id, "song-1"),"state":"complete","file_size":1024}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(download.status(), StatusCode::NO_CONTENT);
+
+    let admin_favorites: serde_json::Value = http
+        .get(format!("{}/api/v1/favorites", server.base))
+        .bearer_auth(admin_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        admin_favorites["items"].as_array().unwrap().len(),
+        0,
+        "favorites must be private per user"
+    );
+
+    let delete_favorite = http
+        .delete(format!("{}/api/v1/favorites/{media_id}", server.base))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(delete_favorite.status(), StatusCode::NO_CONTENT);
+
+    let limited_user = http
+        .post(format!("{}/api/v1/admin/users", server.base))
+        .bearer_auth(admin_token)
+        .json(&json!({"username":"limited","password":"correct horse","role":"user"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(limited_user.status(), StatusCode::CREATED);
+    for _ in 0..8 {
+        let wrong = http
+            .post(format!("{}/api/v1/auth/login", server.base))
+            .json(&json!({"username":"limited","password":"wrong password"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    }
+    let limited = http
+        .post(format!("{}/api/v1/auth/login", server.base))
+        .json(&json!({"username":"limited","password":"wrong password"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+    let limited_body: serde_json::Value = limited.json().await.unwrap();
+    assert_eq!(limited_body["error"]["code"], "rate_limited");
+
+    let logout = http
+        .post(format!("{}/api/v1/auth/logout", server.base))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(logout.status(), StatusCode::NO_CONTENT);
+    let me_after_logout = http
+        .get(format!("{}/api/v1/auth/me", server.base))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(me_after_logout.status(), StatusCode::UNAUTHORIZED);
+}

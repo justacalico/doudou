@@ -1,0 +1,408 @@
+import 'package:dio/dio.dart';
+
+import 'models.dart';
+
+class DoudouApiException implements Exception {
+  DoudouApiException({
+    required this.message,
+    this.code = 'request_failed',
+    this.statusCode,
+    this.details,
+  });
+
+  final String message;
+  final String code;
+  final int? statusCode;
+  final dynamic details;
+
+  @override
+  String toString() => message;
+}
+
+class DoudouApiClient {
+  DoudouApiClient({
+    required String baseUrl,
+    Dio? dio,
+    this.token,
+  })  : baseUrl = normalizeBaseUrl(baseUrl),
+        dio = dio ??
+            Dio(BaseOptions(connectTimeout: const Duration(seconds: 10)));
+
+  final String baseUrl;
+  final Dio dio;
+  String? token;
+
+  static String normalizeBaseUrl(String value) {
+    var url = value.trim();
+    if (url.isEmpty) return '';
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      url = 'http://$url';
+    }
+    while (url.endsWith('/')) {
+      url = url.substring(0, url.length - 1);
+    }
+    return url;
+  }
+
+  Options get _options => Options(headers: {
+        if (token != null && token!.isNotEmpty)
+          'Authorization': 'Bearer $token',
+      });
+
+  Uri _uri(String path, [Map<String, dynamic>? query]) {
+    final parameters = <String, String>{};
+    query?.forEach((key, value) {
+      if (value != null) parameters[key] = value.toString();
+    });
+    return Uri.parse('$baseUrl$path').replace(
+      queryParameters: parameters.isEmpty ? null : parameters,
+    );
+  }
+
+  Future<Response<T>> _request<T>(
+    String method,
+    String path, {
+    Map<String, dynamic>? query,
+    dynamic data,
+  }) async {
+    try {
+      return await dio.request<T>(
+        _uri(path, query).toString(),
+        data: data,
+        options: _options.copyWith(method: method),
+      );
+    } on DioException catch (e) {
+      throw _apiException(e);
+    }
+  }
+
+  DoudouApiException _apiException(DioException error) {
+    final data = error.response?.data;
+    if (data is Map && data['error'] is Map) {
+      final body = Map<String, dynamic>.from(data['error'] as Map);
+      return DoudouApiException(
+        message: body['message']?.toString() ??
+            error.message ??
+            'Server request failed',
+        code: body['code']?.toString() ?? 'request_failed',
+        statusCode: error.response?.statusCode,
+        details: body['details'],
+      );
+    }
+    return DoudouApiException(
+      message: error.message ?? 'Server request failed',
+      statusCode: error.response?.statusCode,
+    );
+  }
+
+  Map<String, dynamic> _object(Response<dynamic> response) {
+    final data = response.data;
+    if (data is Map) return data.cast<String, dynamic>();
+    throw DoudouApiException(message: 'Server returned an invalid response');
+  }
+
+  List<Map<String, dynamic>> _list(Response<dynamic> response) {
+    final data = response.data;
+    if (data is List) {
+      return data
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+    }
+    throw DoudouApiException(message: 'Server returned an invalid response');
+  }
+
+  Future<ServerMeta> meta() async =>
+      ServerMeta.fromJson(_object(await _request('GET', '/api/v1/meta')));
+
+  Future<bool> setupRequired() async {
+    final data = _object(await _request('GET', '/api/v1/setup/status'));
+    return data['required'] == true;
+  }
+
+  Future<LoginResult> setup({
+    required String username,
+    required String password,
+  }) async {
+    final data = _object(await _request('POST', '/api/v1/setup', data: {
+      'username': username,
+      'password': password,
+    }));
+    final result = LoginResult.fromJson(data);
+    token = result.token;
+    return result;
+  }
+
+  Future<LoginResult> login({
+    required String username,
+    required String password,
+    String? deviceName,
+  }) async {
+    final data = _object(await _request('POST', '/api/v1/auth/login', data: {
+      'username': username,
+      'password': password,
+      'device_name': deviceName,
+    }));
+    final result = LoginResult.fromJson(data);
+    token = result.token;
+    return result;
+  }
+
+  Future<void> logout() async {
+    await _request('POST', '/api/v1/auth/logout');
+    token = null;
+  }
+
+  Future<ApiUser> me() async =>
+      ApiUser.fromJson(_object(await _request('GET', '/api/v1/auth/me')));
+
+  Future<List<ApiBackend>> backends() async {
+    final response = await _request('GET', '/api/v1/backends');
+    if (response.data == null) return [];
+    return _list(response).map(ApiBackend.fromJson).toList();
+  }
+
+  Future<List<ApiUser>> users() async =>
+      _list(await _request('GET', '/api/v1/admin/users'))
+          .map(ApiUser.fromJson)
+          .toList();
+
+  Future<ApiUser> createUser({
+    required String username,
+    required String password,
+    required String role,
+  }) async =>
+      ApiUser.fromJson(
+          _object(await _request('POST', '/api/v1/admin/users', data: {
+        'username': username,
+        'password': password,
+        'role': role,
+      })));
+
+  Future<ApiUser> updateUser(
+    String id, {
+    String? password,
+    String? role,
+    bool? disabled,
+  }) async =>
+      ApiUser.fromJson(
+          _object(await _request('PUT', '/api/v1/admin/users/$id', data: {
+        'password': password,
+        'role': role,
+        'disabled': disabled,
+      })));
+
+  Future<void> deleteUser(String id) async {
+    await _request('DELETE', '/api/v1/admin/users/$id');
+  }
+
+  Future<Map<String, ApiPage<ApiMediaItem>>> search(
+    String query, {
+    String? backendId,
+    String? cursor,
+    int? limit,
+  }) async {
+    final data =
+        _object(await _request('GET', '/api/v1/catalog/search', query: {
+      'q': query,
+      'backend_id': backendId,
+      'cursor': cursor,
+      'limit': limit,
+    }));
+    return {
+      for (final kind in ['songs', 'albums', 'artists'])
+        kind: ApiPage.fromJson(
+          Map<String, dynamic>.from(data[kind] as Map? ?? const {'items': []}),
+          ApiMediaItem.fromJson,
+        ),
+    };
+  }
+
+  Future<ApiPage<ApiMediaItem>> library(
+    String kind, {
+    String? backendId,
+    String? cursor,
+    int? limit,
+  }) async =>
+      ApiPage.fromJson(
+        _object(await _request('GET', '/api/v1/catalog/$kind', query: {
+          'backend_id': backendId,
+          'cursor': cursor,
+          'limit': limit,
+        })),
+        ApiMediaItem.fromJson,
+      );
+
+  Future<List<ApiMediaItem>> albumTracks(
+    String backendItemId, {
+    String? backendId,
+  }) async =>
+      _list(await _request('GET',
+              '/api/v1/catalog/albums/${Uri.encodeComponent(backendItemId)}/tracks',
+              query: {
+            'backend_id': backendId,
+          }))
+          .map(ApiMediaItem.fromJson)
+          .toList();
+
+  Future<ApiPage<ApiMediaItem>> favorites({String? cursor, int? limit}) async =>
+      ApiPage.fromJson(
+        _object(await _request('GET', '/api/v1/favorites', query: {
+          'cursor': cursor,
+          'limit': limit,
+        })),
+        ApiMediaItem.fromJson,
+      );
+
+  Future<ApiMediaItem> addFavorite(ApiMediaItem media) async =>
+      ApiMediaItem.fromJson(
+        _object(await _request('PUT', '/api/v1/favorites',
+            data: {'media': media.toInputJson()})),
+      );
+
+  Future<void> removeFavorite(String mediaId) async {
+    await _request('DELETE', '/api/v1/favorites/$mediaId');
+  }
+
+  Future<List<ApiPlaylist>> playlists() async =>
+      _list(await _request('GET', '/api/v1/playlists'))
+          .map(ApiPlaylist.fromJson)
+          .toList();
+
+  Future<ApiPlaylist> createPlaylist(String title,
+          {String? description}) async =>
+      ApiPlaylist.fromJson(
+          _object(await _request('POST', '/api/v1/playlists', data: {
+        'title': title,
+        'description': description,
+      })));
+
+  Future<ApiPlaylist> updatePlaylist(String id, String title,
+          {String? description}) async =>
+      ApiPlaylist.fromJson(
+          _object(await _request('PUT', '/api/v1/playlists/$id', data: {
+        'title': title,
+        'description': description,
+      })));
+
+  Future<void> deletePlaylist(String id) async {
+    await _request('DELETE', '/api/v1/playlists/$id');
+  }
+
+  Future<ApiPage<ApiMediaItem>> playlistItems(
+    String playlistId, {
+    String? cursor,
+    int? limit,
+  }) async =>
+      ApiPage.fromJson(
+        _object(await _request('GET', '/api/v1/playlists/$playlistId/items',
+            query: {
+              'cursor': cursor,
+              'limit': limit,
+            })),
+        ApiMediaItem.fromJson,
+      );
+
+  Future<ApiMediaItem> addPlaylistItem(
+          String playlistId, ApiMediaItem media) async =>
+      ApiMediaItem.fromJson(_object(
+          await _request('POST', '/api/v1/playlists/$playlistId/items', data: {
+        'media': media.toInputJson(),
+      })));
+
+  Future<void> removePlaylistItem(String playlistId, String mediaId) async {
+    await _request('DELETE', '/api/v1/playlists/$playlistId/items/$mediaId');
+  }
+
+  Future<ApiPage<ApiHistoryEntry>> history(
+          {String? cursor, int? limit}) async =>
+      ApiPage.fromJson(
+        _object(await _request('GET', '/api/v1/playback/history', query: {
+          'cursor': cursor,
+          'limit': limit,
+        })),
+        ApiHistoryEntry.fromJson,
+      );
+
+  Future<ApiPage<ApiProgressEntry>> progress(
+          {String? cursor, int? limit}) async =>
+      ApiPage.fromJson(
+        _object(await _request('GET', '/api/v1/playback/progress', query: {
+          'cursor': cursor,
+          'limit': limit,
+        })),
+        ApiProgressEntry.fromJson,
+      );
+
+  Future<List<ApiDownloadRecord>> downloads({String? deviceId}) async =>
+      _list(await _request('GET', '/api/v1/downloads', query: {
+        'device_id': deviceId,
+      }))
+          .map(ApiDownloadRecord.fromJson)
+          .toList();
+
+  Future<void> putProgress({
+    required ApiMediaItem media,
+    required int positionMs,
+    int? durationMs,
+    String? deviceId,
+  }) async {
+    await _request('PUT', '/api/v1/playback/progress', data: {
+      'media': media.toInputJson(),
+      'position_ms': positionMs,
+      'duration_ms': durationMs,
+      'device_id': deviceId,
+    });
+  }
+
+  Future<void> addHistory({
+    required ApiMediaItem media,
+    int? positionMs,
+    String? deviceId,
+  }) async {
+    await _request('POST', '/api/v1/playback/history', data: {
+      'media': media.toInputJson(),
+      'position_ms': positionMs,
+      'device_id': deviceId,
+    });
+  }
+
+  Future<void> putQueue({
+    required String deviceId,
+    required List<ApiMediaItem> media,
+    required int currentIndex,
+    required int positionMs,
+  }) async {
+    await _request('PUT', '/api/v1/playback/queue/$deviceId', data: {
+      'device_id': deviceId,
+      'media': media.map((e) => e.toInputJson()).toList(),
+      'current_index': currentIndex,
+      'position_ms': positionMs,
+    });
+  }
+
+  Future<void> putDownload({
+    required String deviceId,
+    required ApiMediaItem media,
+    required String state,
+    int? fileSize,
+  }) async {
+    await _request('PUT', '/api/v1/downloads', data: {
+      'device_id': deviceId,
+      'media': media.toInputJson(),
+      'state': state,
+      'file_size': fileSize,
+    });
+  }
+
+  Future<ApiQueueState> queue(String deviceId) async => ApiQueueState.fromJson(
+        _object(await _request('GET', '/api/v1/playback/queue/$deviceId')),
+      );
+
+  String absoluteUrl(String pathOrUrl) {
+    if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) {
+      return pathOrUrl;
+    }
+    return '$baseUrl$pathOrUrl';
+  }
+}

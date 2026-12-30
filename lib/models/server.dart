@@ -1,4 +1,4 @@
-enum ServerType { youtubeMusic, subsonic, jellyfin, plex }
+enum ServerType { youtubeMusic, subsonic, jellyfin, plex, doudou }
 
 class SettingsServer {
   SettingsServer({

@@ -99,7 +99,16 @@ mixin _PlayerFavMixin on _PlayerControllerBase {
           box.deleteAt(i);
         }
       }
-      box.add(MediaItemBuilder.toJson(mediaItem));
+      final trackJson = MediaItemBuilder.toJson(mediaItem);
+      box.add(trackJson);
+      final settings = Get.find<SettingsScreenController>();
+      if (settings.activeServer?.type == ServerType.doudou) {
+        unawaited(settings.currentBackend
+            .reportHistory(trackJson)
+            .catchError((Object e) {
+          printWarning('[RECOVERABLE][opId=player.reportDoudouHistory] $e');
+        }));
+      }
       try {
         final playlistController = Get.find<PlaylistScreenController>(
             tag: const Key("LIBRP").hashCode.toString());
@@ -120,5 +129,4 @@ mixin _PlayerFavMixin on _PlayerControllerBase {
     }
     recentItem = mediaItem;
   }
-
 }

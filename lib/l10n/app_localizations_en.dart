@@ -1739,6 +1739,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noPlaylistsInLibrary => 'No playlists in your library';
+
+  @override
+  String get doudouServer => 'Doudou server';
+
+  @override
+  String get serverVersionMismatch => 'Server version mismatch';
+
+  @override
+  String get serverVersionClientNewer =>
+      'This client is newer than the server. Update the server when possible.';
+
+  @override
+  String get serverVersionServerNewer =>
+      'The server is newer than this client. Update the app when possible.';
+
+  @override
+  String get serverVersionIncompatible =>
+      'This client and server are not compatible. Update before continuing.';
+
+  @override
+  String get serverUpdateAvailable => 'A server update is available';
+
+  @override
+  String get serverPlainHttpWarning =>
+      'This server advertises plain HTTP. Use TLS or a trusted private network.';
 }
 
 /// The translations for English, as used in Australia (`en_AU`).
@@ -3476,4 +3501,29 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
 
   @override
   String get noPlaylistsInLibrary => 'No playlists in your library';
+
+  @override
+  String get doudouServer => 'Doudou server';
+
+  @override
+  String get serverVersionMismatch => 'Server version mismatch';
+
+  @override
+  String get serverVersionClientNewer =>
+      'This client is newer than the server. Update the server when possible.';
+
+  @override
+  String get serverVersionServerNewer =>
+      'The server is newer than this client. Update the app when possible.';
+
+  @override
+  String get serverVersionIncompatible =>
+      'This client and server are not compatible. Update before continuing.';
+
+  @override
+  String get serverUpdateAvailable => 'A server update is available';
+
+  @override
+  String get serverPlainHttpWarning =>
+      'This server advertises plain HTTP. Use TLS or a trusted private network.';
 }

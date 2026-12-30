@@ -1,0 +1,513 @@
+use axum::body::Bytes;
+use axum::extract::{Query, State};
+use axum::http::StatusCode;
+use axum::Json;
+use serde::Deserialize;
+use serde_json::Value;
+use sqlx::Row;
+use uuid::Uuid;
+
+use crate::audit::audit;
+use crate::auth::{require_admin, AuthUser};
+use crate::backend_store::list_backends;
+use crate::error::{ApiError, ApiResult};
+use crate::events::record_event;
+use crate::hive_import::{legacy_song, parse_hmb, HiveBox};
+use crate::library_store;
+use crate::models::{
+    AuditEntry, ImportReport, MetaResponse, ServerSettingsInput, UpdateCapability,
+};
+use crate::state::AppState;
+
+async fn users_count(state: &AppState) -> ApiResult<i64> {
+    Ok(sqlx::query("select count(*)::bigint as count from users")
+        .fetch_one(&state.pool)
+        .await?
+        .get("count"))
+}
+
+async fn latest_version(state: &AppState) -> Option<String> {
+    let url = state.config.update_manifest_url.as_ref()?;
+    let body: Value = state.http.get(url).send().await.ok()?.json().await.ok()?;
+    body.get("version")
+        .or_else(|| body.get("tag_name"))
+        .and_then(Value::as_str)
+        .map(|v| v.trim_start_matches('v').to_string())
+}
+
+fn update_capable(state: &AppState, latest: Option<String>) -> UpdateCapability {
+    let current = semver::Version::parse(&state.config.server_version).ok();
+    let latest_parsed = latest
+        .as_deref()
+        .and_then(|v| semver::Version::parse(v).ok());
+    UpdateCapability {
+        capable: state.config.update_command.is_some(),
+        rollback_available: false,
+        latest_version: latest,
+        update_available: match (current, latest_parsed) {
+            (Some(current), Some(latest)) => latest > current,
+            _ => false,
+        },
+    }
+}
+
+pub async fn meta(State(state): State<AppState>) -> ApiResult<Json<MetaResponse>> {
+    let mut capabilities = vec![
+        "auth.users".to_string(),
+        "auth.roles".to_string(),
+        "library.favorites".to_string(),
+        "library.playlists".to_string(),
+        "playback.history".to_string(),
+        "playback.progress".to_string(),
+        "playback.queue.per_device".to_string(),
+        "downloads.records".to_string(),
+        "events.sse".to_string(),
+        "import.hmb".to_string(),
+    ];
+    for backend in list_backends(&state, false).await.unwrap_or_default() {
+        capabilities.extend(backend.capabilities);
+    }
+    capabilities.sort();
+    capabilities.dedup();
+    let latest = latest_version(&state).await;
+    let warnings = state
+        .config
+        .http_warning()
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    Ok(Json(MetaResponse {
+        server_version: state.config.server_version.clone(),
+        api_version: state.config.api_version.clone(),
+        minimum_client_version: state.config.minimum_client_version.clone(),
+        capabilities,
+        update: update_capable(&state, latest),
+        security_warnings: warnings,
+        setup_required: users_count(&state).await? == 0,
+    }))
+}
+
+pub async fn settings(State(state): State<AppState>, auth: AuthUser) -> ApiResult<Json<Value>> {
+    require_admin(&auth)?;
+    let rows = sqlx::query("select key, value from server_settings order by key")
+        .fetch_all(&state.pool)
+        .await?;
+    let mut out = serde_json::Map::new();
+    for row in rows {
+        out.insert(row.get("key"), row.get("value"));
+    }
+    Ok(Json(Value::Object(out)))
+}
+
+pub async fn patch_settings(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(input): Json<ServerSettingsInput>,
+) -> ApiResult<Json<Value>> {
+    require_admin(&auth)?;
+    for (key, value) in input.settings {
+        if key.len() > 100 || key.trim().is_empty() {
+            return Err(ApiError::bad_request("Invalid server setting key"));
+        }
+        sqlx::query(
+            "insert into server_settings (key, value, updated_by) values ($1,$2,$3) on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()",
+        )
+        .bind(&key)
+        .bind(&value)
+        .bind(auth.user.id)
+        .execute(&state.pool)
+        .await?;
+    }
+    audit(
+        &state,
+        Some(auth.user.id),
+        "settings.update",
+        None,
+        serde_json::json!({}),
+    )
+    .await?;
+    record_event(
+        &state,
+        None,
+        "server_settings",
+        None,
+        serde_json::json!({"action":"update"}),
+    )
+    .await?;
+    settings(State(state), auth).await
+}
+
+pub async fn audit_log(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> ApiResult<Json<Vec<AuditEntry>>> {
+    require_admin(&auth)?;
+    let rows = sqlx::query("select * from audit_log order by created_at desc limit 500")
+        .fetch_all(&state.pool)
+        .await?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(AuditEntry {
+            id: row.get("id"),
+            actor_id: row.get("actor_id"),
+            action: row.get("action"),
+            target: row.get("target"),
+            details: row.get("details"),
+            created_at: row.get("created_at"),
+        });
+    }
+    Ok(Json(out))
+}
+
+async fn table_json(state: &AppState, query: &str) -> ApiResult<Value> {
+    let row = sqlx::query(&format!(
+        "select coalesce(json_agg(row_to_json(x)), '[]'::json) as value from ({query}) x"
+    ))
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(row.get("value"))
+}
+
+pub async fn backup(State(state): State<AppState>, auth: AuthUser) -> ApiResult<Json<Value>> {
+    require_admin(&auth)?;
+    audit(
+        &state,
+        Some(auth.user.id),
+        "backup.export",
+        None,
+        serde_json::json!({}),
+    )
+    .await?;
+    let tables = [
+        ("users", "select id, username, role, created_at, updated_at, disabled_at from users order by created_at"),
+        ("backends", "select id, name, kind, base_url, username, enabled, capabilities, created_at, updated_at from backends order by created_at"),
+        ("media_items", "select * from media_items order by created_at"),
+        ("favorites", "select * from favorites order by created_at"),
+        ("playlists", "select * from playlists order by created_at"),
+        ("playlist_items", "select * from playlist_items order by added_at"),
+        ("history", "select * from history order by played_at"),
+        ("playback_progress", "select * from playback_progress"),
+        ("queues", "select * from queues"),
+        ("download_records", "select * from download_records"),
+        ("server_settings", "select * from server_settings"),
+    ];
+    let mut exported = serde_json::Map::new();
+    for (name, query) in tables {
+        exported.insert(name.to_string(), table_json(&state, query).await?);
+    }
+    Ok(Json(serde_json::json!({
+        "format": "doudou-server-backup",
+        "version": 1,
+        "created_at": chrono::Utc::now(),
+        "tables": exported,
+    })))
+}
+
+fn box_matches(name: &str, wanted: &str) -> bool {
+    name.eq_ignore_ascii_case(wanted)
+        || name
+            .to_ascii_lowercase()
+            .starts_with(&format!("{}_s_", wanted.to_ascii_lowercase()))
+}
+
+async fn import_backend(
+    state: &AppState,
+    requested: Option<Uuid>,
+    backend_type: Option<&str>,
+) -> ApiResult<Uuid> {
+    let rows = sqlx::query("select id, kind from backends where enabled order by created_at")
+        .fetch_all(&state.pool)
+        .await?;
+    if let Some(requested) = requested {
+        return Ok(requested);
+    }
+    let normalized = match backend_type {
+        Some("subsonic") => "subsonic",
+        Some("jellyfin") => "jellyfin",
+        Some("plex") => "plex",
+        _ => "youtube_music",
+    };
+    for row in &rows {
+        let kind: String = row.get("kind");
+        if kind == normalized {
+            return Ok(row.get("id"));
+        }
+    }
+    rows.first()
+        .map(|row| row.get("id"))
+        .ok_or_else(|| ApiError::conflict("Create a backend before importing legacy data"))
+}
+
+fn legacy_backend_type(value: &Value) -> Option<&str> {
+    value.get("backendType").and_then(Value::as_str)
+}
+
+fn playlist_boxes(boxes: &[HiveBox]) -> Vec<(&HiveBox, String, String)> {
+    let mut out = Vec::new();
+    for index in boxes {
+        if !box_matches(&index.name, "libraryplaylists") {
+            continue;
+        }
+        for value in index.values.values() {
+            let Some(object) = value.as_object() else {
+                continue;
+            };
+            let Some(id) = object
+                .get("playlistId")
+                .or_else(|| object.get("browseId"))
+                .and_then(Value::as_str)
+            else {
+                continue;
+            };
+            let title = object
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("Imported playlist");
+            out.push((index, id.to_string(), title.to_string()));
+        }
+    }
+    out
+}
+
+pub async fn import_hmb(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Query(query): Query<HmbImportQuery>,
+    body: Bytes,
+) -> ApiResult<Json<ImportReport>> {
+    require_admin(&auth)?;
+    let boxes = parse_hmb(&body).map_err(|err| ApiError::bad_request(err.to_string()))?;
+    let mut report = ImportReport {
+        imported: 0,
+        skipped: 0,
+        duplicates: 0,
+        failed: 0,
+        messages: Vec::new(),
+    };
+    let mut seen_songs = std::collections::HashSet::new();
+
+    for hive_box in &boxes {
+        if box_matches(&hive_box.name, "libfav") {
+            for value in hive_box.values.values() {
+                let backend_id = match import_backend(
+                    &state,
+                    query.backend_id,
+                    legacy_backend_type(value),
+                )
+                .await
+                {
+                    Ok(id) => id,
+                    Err(_) => {
+                        report.failed += 1;
+                        continue;
+                    }
+                };
+                let Some(song) = legacy_song(value, backend_id) else {
+                    report.skipped += 1;
+                    continue;
+                };
+                if !seen_songs.insert((song.backend_id, song.backend_item_id.clone())) {
+                    report.duplicates += 1;
+                    continue;
+                }
+                match library_store::add_favorite(&state, auth.user.id, song).await {
+                    Ok(_) => report.imported += 1,
+                    Err(_) => report.failed += 1,
+                }
+            }
+        }
+    }
+
+    for hive_box in &boxes {
+        if box_matches(&hive_box.name, "librp") {
+            for value in hive_box.values.values() {
+                let backend_id = match import_backend(
+                    &state,
+                    query.backend_id,
+                    legacy_backend_type(value),
+                )
+                .await
+                {
+                    Ok(id) => id,
+                    Err(_) => {
+                        report.failed += 1;
+                        continue;
+                    }
+                };
+                let Some(song) = legacy_song(value, backend_id) else {
+                    report.skipped += 1;
+                    continue;
+                };
+                match library_store::add_history(
+                    &state,
+                    auth.user.id,
+                    crate::models::HistoryInput {
+                        media: song,
+                        played_at: None,
+                        position_ms: None,
+                        device_id: Some("legacy-import".into()),
+                    },
+                )
+                .await
+                {
+                    Ok(_) => report.imported += 1,
+                    Err(_) => report.failed += 1,
+                }
+            }
+        }
+    }
+
+    let playlist_defs = playlist_boxes(&boxes);
+    for (_, playlist_id, title) in playlist_defs {
+        let playlist = match library_store::create_playlist(
+            &state,
+            auth.user.id,
+            &title,
+            Some("Imported from a legacy Doudou backup"),
+        )
+        .await
+        {
+            Ok(playlist) => playlist,
+            Err(_) => {
+                report.failed += 1;
+                continue;
+            }
+        };
+        let wanted = playlist_id.to_ascii_lowercase();
+        for item_box in &boxes {
+            if item_box.name.to_ascii_lowercase() != wanted {
+                continue;
+            }
+            for value in item_box.values.values() {
+                let backend_id = match import_backend(
+                    &state,
+                    query.backend_id,
+                    legacy_backend_type(value),
+                )
+                .await
+                {
+                    Ok(id) => id,
+                    Err(_) => {
+                        report.failed += 1;
+                        continue;
+                    }
+                };
+                let Some(song) = legacy_song(value, backend_id) else {
+                    report.skipped += 1;
+                    continue;
+                };
+                match library_store::add_playlist_item(
+                    &state,
+                    auth.user.id,
+                    playlist.id,
+                    song,
+                    None,
+                )
+                .await
+                {
+                    Ok(_) => report.imported += 1,
+                    Err(_) => report.failed += 1,
+                }
+            }
+        }
+    }
+
+    report.messages.push("Cache and downloaded file metadata were not imported because they are rebuildable or device-owned".into());
+    sqlx::query(
+        "insert into import_reports (actor_id, source_format, report) values ($1,'hmb',$2)",
+    )
+    .bind(auth.user.id)
+    .bind(serde_json::to_value(&report).unwrap_or_else(|_| serde_json::json!({})))
+    .execute(&state.pool)
+    .await?;
+    audit(
+        &state,
+        Some(auth.user.id),
+        "import.hmb",
+        None,
+        serde_json::to_value(&report).unwrap_or_else(|_| serde_json::json!({})),
+    )
+    .await?;
+    record_event(
+        &state,
+        Some(auth.user.id),
+        "library",
+        None,
+        serde_json::json!({"action":"import"}),
+    )
+    .await?;
+    Ok(Json(report))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct HmbImportQuery {
+    pub backend_id: Option<Uuid>,
+}
+
+pub async fn update_status(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> ApiResult<Json<UpdateCapability>> {
+    require_admin(&auth)?;
+    let latest = latest_version(&state).await;
+    Ok(Json(update_capable(&state, latest)))
+}
+
+async fn spawn_configured_command(command: &str) -> ApiResult<()> {
+    let mut parts = command.split_whitespace();
+    let Some(program) = parts.next() else {
+        return Err(ApiError::conflict("Configured command is empty"));
+    };
+    tokio::process::Command::new(program)
+        .args(parts)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|_| {
+            ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "helper_start_failed",
+                "The configured helper could not be started",
+            )
+        })?;
+    Ok(())
+}
+
+pub async fn run_update(State(state): State<AppState>, auth: AuthUser) -> ApiResult<StatusCode> {
+    require_admin(&auth)?;
+    let Some(command) = state.config.update_command.clone() else {
+        return Err(ApiError::conflict(
+            "This installation does not advertise a safe update helper",
+        ));
+    };
+    audit(
+        &state,
+        Some(auth.user.id),
+        "server.update",
+        None,
+        serde_json::json!({}),
+    )
+    .await?;
+    spawn_configured_command(&command).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+pub async fn restart(State(state): State<AppState>, auth: AuthUser) -> ApiResult<StatusCode> {
+    require_admin(&auth)?;
+    let Some(command) = state.config.restart_command.clone() else {
+        return Err(ApiError::conflict(
+            "This installation does not advertise a safe restart helper",
+        ));
+    };
+    audit(
+        &state,
+        Some(auth.user.id),
+        "server.restart",
+        None,
+        serde_json::json!({}),
+    )
+    .await?;
+    spawn_configured_command(&command).await?;
+    Ok(StatusCode::ACCEPTED)
+}

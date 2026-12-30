@@ -1675,4 +1675,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noPlaylistsInLibrary => '曲库中暂无歌单';
+
+  @override
+  String get doudouServer => 'Doudou 服务器';
+
+  @override
+  String get serverVersionMismatch => '服务器版本不匹配';
+
+  @override
+  String get serverVersionClientNewer => '此客户端比服务器新。请尽快更新服务器。';
+
+  @override
+  String get serverVersionServerNewer => '服务器比此客户端新。请尽快更新应用。';
+
+  @override
+  String get serverVersionIncompatible => '此客户端和服务器不兼容。请先更新再继续。';
+
+  @override
+  String get serverUpdateAvailable => '服务器有可用更新';
+
+  @override
+  String get serverPlainHttpWarning => '此服务器使用明文 HTTP。请使用 TLS 或可信的专用网络。';
 }

@@ -7,6 +7,8 @@ previously per-version files that lived under `changelog/`.
 ## v24.1.0 - 2026-12-29
 #### Features
 - 重构应用更新检查 - (671902f) - HttpAnimations
+- Added a Rust and PostgreSQL Doudou server with account management, upstream media backends, private libraries, playback state sync, media proxying, backups, imports and Docker deployment.
+- Added Doudou server support to the client, including first-run setup, secure session storage, catalog browsing, private library state, downloads and server compatibility warnings.
 
 - - -
 

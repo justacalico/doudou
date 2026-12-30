@@ -76,3 +76,4 @@ android/app/.cxx/Debug/*
 
 flutter_*.png
 test/goldens/failures/
+server/target/

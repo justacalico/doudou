@@ -1750,4 +1750,29 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get noPlaylistsInLibrary => 'В вашей библиотеке нет плейлистов';
+
+  @override
+  String get doudouServer => 'Сервер Doudou';
+
+  @override
+  String get serverVersionMismatch => 'Несовпадение версий сервера';
+
+  @override
+  String get serverVersionClientNewer =>
+      'Клиент новее сервера. Обновите сервер при возможности.';
+
+  @override
+  String get serverVersionServerNewer =>
+      'Сервер новее этого клиента. Обновите приложение при возможности.';
+
+  @override
+  String get serverVersionIncompatible =>
+      'Клиент и сервер несовместимы. Обновите их перед продолжением.';
+
+  @override
+  String get serverUpdateAvailable => 'Доступно обновление сервера';
+
+  @override
+  String get serverPlainHttpWarning =>
+      'Сервер использует обычный HTTP. Используйте TLS или доверенную частную сеть.';
 }

@@ -1,4 +1,20 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: doudou-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: doudou
+      POSTGRES_USER: doudou
+      POSTGRES_PASSWORD: ${DOUDOU_POSTGRES_PASSWORD:?Set DOUDOU_POSTGRES_PASSWORD}
+    volumes:
+      - doudou-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U doudou -d doudou"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
   doudou-server:
     image: registry.gitlab.com/openlyst/doudou/doudou-server:latest
     build:
@@ -6,10 +22,21 @@ services:
       dockerfile: Dockerfile.server
     container_name: doudou-server
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://doudou:${DOUDOU_POSTGRES_PASSWORD:?Set DOUDOU_POSTGRES_PASSWORD}@postgres:5432/doudou
+      DOUDOU_HOST: 0.0.0.0
+      DOUDOU_PORT: 8461
+      DOUDOU_PUBLIC_URL: ${DOUDOU_PUBLIC_URL:-}
     ports:
       - "8461:8461"
-    volumes:
-      - doudou-server-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8461/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
 volumes:
-  doudou-server-data:
+  doudou-postgres-data:

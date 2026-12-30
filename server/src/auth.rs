@@ -1,0 +1,258 @@
+use std::time::{Duration, Instant};
+
+use argon2::password_hash::rand_core::OsRng;
+use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::{Algorithm, Argon2, Params, Version};
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use sha2::{Digest, Sha256};
+use sqlx::Row;
+use uuid::Uuid;
+
+use crate::error::{ApiError, ApiResult};
+use crate::models::{Role, User};
+use crate::state::AppState;
+
+#[derive(Clone, Debug)]
+pub struct AuthUser {
+    pub user: User,
+    pub session_id: Uuid,
+}
+
+pub fn hash_password(password: &str) -> Result<String, argon2::password_hash::Error> {
+    let salt = SaltString::generate(OsRng);
+    let params = Params::new(19_456, 2, 1, Some(32))?;
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password(password.as_bytes(), &salt)
+        .map(|hash| hash.to_string())
+}
+
+pub fn verify_password(password: &str, encoded: &str) -> bool {
+    let Ok(parsed) = PasswordHash::new(encoded) else {
+        return false;
+    };
+    Argon2::default()
+        .verify_password(password.as_bytes(), &parsed)
+        .is_ok()
+}
+
+pub fn generate_token() -> String {
+    let bytes: [u8; 32] = rand::random();
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+pub fn token_hash(token: &str) -> Vec<u8> {
+    Sha256::digest(token.as_bytes()).to_vec()
+}
+
+pub fn validate_username(username: &str) -> ApiResult<()> {
+    let valid = (3..=64).contains(&username.len())
+        && username
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
+    if valid {
+        Ok(())
+    } else {
+        Err(ApiError::bad_request(
+            "Usernames must be 3 to 64 letters, numbers, dots, underscores or hyphens",
+        ))
+    }
+}
+
+pub fn validate_password(password: &str) -> ApiResult<()> {
+    if password.len() >= 10 {
+        Ok(())
+    } else {
+        Err(ApiError::bad_request(
+            "Passwords must be at least 10 characters",
+        ))
+    }
+}
+
+pub fn user_from_row(row: &sqlx::postgres::PgRow) -> ApiResult<User> {
+    let role_text: String = row.try_get("role").map_err(ApiError::from)?;
+    Ok(User {
+        id: row.try_get("id").map_err(ApiError::from)?,
+        username: row.try_get("username").map_err(ApiError::from)?,
+        role: Role::parse(&role_text).ok_or_else(|| ApiError::internal("unknown user role"))?,
+        created_at: row.try_get("created_at").map_err(ApiError::from)?,
+        disabled_at: row.try_get("disabled_at").map_err(ApiError::from)?,
+    })
+}
+
+pub fn check_login_rate_limit(state: &AppState, key: &str) -> bool {
+    let now = Instant::now();
+    match state.login_attempts.get(key) {
+        Some(entry)
+            if now.duration_since(entry.1) <= Duration::from_secs(60)
+                && entry.0 >= state.config.login_attempts_per_minute =>
+        {
+            false
+        }
+        _ => true,
+    }
+}
+
+pub fn record_failed_login(state: &AppState, key: &str) {
+    let now = Instant::now();
+    state
+        .login_attempts
+        .retain(|_, entry| now.duration_since(entry.1) <= Duration::from_secs(60));
+    let mut entry = state
+        .login_attempts
+        .entry(key.to_string())
+        .or_insert((0, now));
+    if now.duration_since(entry.1) > Duration::from_secs(60) {
+        *entry = (0, now);
+    }
+    entry.0 += 1;
+}
+
+pub fn clear_login_failures(state: &AppState, key: &str) {
+    state.login_attempts.remove(key);
+}
+
+pub async fn create_session(
+    state: &AppState,
+    user_id: Uuid,
+    device_name: Option<&str>,
+) -> ApiResult<(String, DateTime<Utc>, Uuid)> {
+    let token = generate_token();
+    let expires_at = Utc::now() + ChronoDuration::days(state.config.session_days);
+    let row = sqlx::query(
+        "insert into sessions (user_id, token_hash, device_name, expires_at) values ($1,$2,$3,$4) returning id",
+    )
+    .bind(user_id)
+    .bind(token_hash(&token))
+    .bind(device_name)
+    .bind(expires_at)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok((token, expires_at, row.get("id")))
+}
+
+pub async fn revoke_session(state: &AppState, session_id: Uuid) -> ApiResult<()> {
+    sqlx::query("update sessions set revoked_at = now() where id = $1 and revoked_at is null")
+        .bind(session_id)
+        .execute(&state.pool)
+        .await?;
+    Ok(())
+}
+
+pub fn require_admin(auth: &AuthUser) -> ApiResult<()> {
+    if auth.user.role == Role::Admin {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden())
+    }
+}
+
+impl FromRequestParts<AppState> for AuthUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let app = state.clone();
+        let header = parts
+            .headers
+            .get(axum::http::header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(ApiError::unauthorized)?;
+        let token = header
+            .strip_prefix("Bearer ")
+            .filter(|v| !v.is_empty())
+            .ok_or_else(ApiError::unauthorized)?;
+        let row = sqlx::query(
+            "select u.id, u.username, u.role, u.created_at, u.disabled_at, s.id as session_id
+             from sessions s join users u on u.id = s.user_id
+             where s.token_hash = $1 and s.revoked_at is null and s.expires_at > now()",
+        )
+        .bind(token_hash(token))
+        .fetch_optional(&app.pool)
+        .await
+        .map_err(ApiError::from)?
+        .ok_or_else(ApiError::unauthorized)?;
+        let user = user_from_row(&row)?;
+        if user.disabled_at.is_some() {
+            return Err(ApiError::unauthorized());
+        }
+        let session_id: Uuid = row.try_get("session_id").map_err(ApiError::from)?;
+        let _ = sqlx::query("update sessions set last_seen_at = now() where id = $1")
+            .bind(session_id)
+            .execute(&app.pool)
+            .await;
+        Ok(AuthUser { user, session_id })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn password_round_trip_uses_argon2id() {
+        let hash = hash_password("correct horse battery").unwrap();
+        assert!(hash.starts_with("$argon2id$"));
+        assert!(verify_password("correct horse battery", &hash));
+        assert!(!verify_password("wrong", &hash));
+    }
+
+    #[test]
+    fn tokens_are_opaque_and_hashed() {
+        let a = generate_token();
+        let b = generate_token();
+        assert_ne!(a, b);
+        assert!(a.len() >= 40);
+        assert_eq!(token_hash(&a).len(), 32);
+        assert_ne!(token_hash(&a), token_hash(&b));
+    }
+
+    fn rate_limit_state() -> AppState {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://doudou:doudou@localhost/doudou")
+            .unwrap();
+        let mut config = crate::config::Config::from_env().unwrap();
+        config.login_attempts_per_minute = 2;
+        AppState::new(pool, config)
+    }
+
+    #[tokio::test]
+    async fn rate_limit_counts_failures_not_successes() {
+        let state = rate_limit_state();
+        let key = "user:ip";
+        assert!(check_login_rate_limit(&state, key));
+        clear_login_failures(&state, key);
+        assert!(check_login_rate_limit(&state, key));
+        record_failed_login(&state, key);
+        assert!(check_login_rate_limit(&state, key));
+        record_failed_login(&state, key);
+        assert!(!check_login_rate_limit(&state, key));
+        clear_login_failures(&state, key);
+        assert!(check_login_rate_limit(&state, key));
+    }
+
+    #[tokio::test]
+    async fn failed_login_prunes_expired_attempt_buckets() {
+        let state = rate_limit_state();
+        state.login_attempts.insert(
+            "old:ip".into(),
+            (1, Instant::now() - Duration::from_secs(61)),
+        );
+        record_failed_login(&state, "new:ip");
+        assert!(!state.login_attempts.contains_key("old:ip"));
+        assert!(state.login_attempts.contains_key("new:ip"));
+    }
+
+    #[test]
+    fn validates_credentials() {
+        assert!(validate_username("calico.2").is_ok());
+        assert!(validate_username("bad name").is_err());
+        assert!(validate_password("1234567890").is_ok());
+        assert!(validate_password("short").is_err());
+    }
+}

@@ -45,6 +45,10 @@ mixin _SettingsScreenControllerBase on GetxController {
   final servers = <SettingsServer>[].obs;
   final activeServerId = RxnInt();
   final demoServerNoticePending = false.obs;
+  final doudouServerCompatibility = Rxn<ServerCompatibility>();
+  final doudouServerSecurityWarnings = <String>[].obs;
+  final doudouServerUpdateAvailable = false.obs;
+  final doudouServerLatestVersion = RxnString();
 
   String get currentVersion =>
       _currentVersion.value.isEmpty ? '0.0.0' : _currentVersion.value;
@@ -170,6 +174,7 @@ mixin _SettingsScreenControllerBase on GetxController {
   Future<void> _setInitValue();
   void _persistServers();
   void _onActiveServerChanged();
+  void _refreshDoudouServerMeta();
   Future<void> _migrateGlobalToServerSpecific();
   Future<String?> testServerConnection(SettingsServer server);
   void addServerWithCredentials(

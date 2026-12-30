@@ -17,6 +17,7 @@ IconData serverIcon(ServerType type) {
     ServerType.subsonic: Icons.waves,
     ServerType.jellyfin: Icons.tv,
     ServerType.plex: Icons.cloud,
+    ServerType.doudou: Icons.dns_outlined,
   };
   return icons[type] ?? Icons.storage_outlined;
 }
@@ -28,6 +29,7 @@ String serverTypeLabel(BuildContext context, ServerType type) {
     ServerType.subsonic => l10n.subsonic,
     ServerType.jellyfin => l10n.jellyfin,
     ServerType.plex => l10n.plex,
+    ServerType.doudou => l10n.doudouServer,
   };
 }
 
@@ -182,8 +184,7 @@ class _PlaybackDiagnosticsPageState extends State<PlaybackDiagnosticsPage> {
   Widget build(BuildContext context) {
     final settings = Get.find<SettingsScreenController>();
     final theme = Theme.of(context);
-    final maxShownEvents =
-        Get.find<PlaybackDiagnosticsService>().maxEvents;
+    final maxShownEvents = Get.find<PlaybackDiagnosticsService>().maxEvents;
 
     final text = settings.getPlaybackDiagnosticsText(
       limit: maxShownEvents,

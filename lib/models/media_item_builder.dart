@@ -57,6 +57,10 @@ class MediaItemBuilder {
           'year': map['year'],
           if (backendType != null) 'backendType': backendType,
           if (map['serverId'] != null) 'serverId': map['serverId'],
+          if (map['doudouMediaId'] != null)
+            'doudouMediaId': map['doudouMediaId'],
+          if (map['doudouBackendId'] != null)
+            'doudouBackendId': map['doudouBackendId'],
         });
   }
 
@@ -82,6 +86,7 @@ class MediaItemBuilder {
             ServerType.plex => 'plex',
             ServerType.jellyfin => 'jellyfin',
             ServerType.subsonic => 'subsonic',
+            ServerType.doudou => 'doudou',
             _ => null,
           };
         }
@@ -169,5 +174,9 @@ class MediaItemBuilder {
           'backendType': mediaItem.extras!['backendType'],
         if (mediaItem.extras?['serverId'] != null)
           'serverId': mediaItem.extras!['serverId'],
+        if (mediaItem.extras?['doudouMediaId'] != null)
+          'doudouMediaId': mediaItem.extras!['doudouMediaId'],
+        if (mediaItem.extras?['doudouBackendId'] != null)
+          'doudouBackendId': mediaItem.extras!['doudouBackendId'],
       };
 }

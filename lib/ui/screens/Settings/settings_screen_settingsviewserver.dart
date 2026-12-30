@@ -151,6 +151,25 @@ mixin _SettingsViewServerMixin on __SettingsViewStateBase {
         );
       }),
       Obx(() {
+        final compatibility = settings.doudouServerCompatibility.value;
+        final warnings = settings.doudouServerSecurityWarnings.toList();
+        final updateAvailable = settings.doudouServerUpdateAvailable.value;
+        final latestVersion = settings.doudouServerLatestVersion.value;
+        final activeId = settings.activeServerId.value;
+        final matching = activeId == null
+            ? const <SettingsServer>[]
+            : settings.allServers.where((server) => server.id == activeId);
+        final active =
+            matching.isEmpty ? settings.activeServer : matching.first;
+        if (active?.type != ServerType.doudou) return const SizedBox.shrink();
+        return DoudouServerStatusTile(
+          compatibility: compatibility,
+          securityWarnings: warnings,
+          updateAvailable: updateAvailable,
+          latestVersion: latestVersion,
+        );
+      }),
+      Obx(() {
         final active = settings.activeServer;
         final isNonYouTube =
             active != null && active.type != ServerType.youtubeMusic;

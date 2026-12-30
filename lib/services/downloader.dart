@@ -18,11 +18,20 @@ import '/services/permission_service.dart';
 import '../ui/screens/Settings/settings_screen_controller.dart';
 import '/utils/helper.dart';
 import '/models/media_item_builder.dart';
+import '/models/server.dart';
 import '../ui/screens/Library/library_controller.dart';
 import '/services/backend/backend_factory.dart';
 import 'music_service.dart';
 import '../utils/server_storage.dart';
 //import '../models/thumbnail.dart' as th;
+
+@visibleForTesting
+bool backendUsesDirectStreamDownload(String? backendType) {
+  return backendType == 'jellyfin' ||
+      backendType == 'subsonic' ||
+      backendType == 'plex' ||
+      backendType == 'doudou';
+}
 
 class Downloader extends GetxService {
   final _dio = Dio();
@@ -155,7 +164,8 @@ class Downloader extends GetxService {
         return failures;
       }
 
-      if (!Hive.box(songDownloadsBoxName(currentServerId())).containsKey(song.id)) {
+      if (!Hive.box(songDownloadsBoxName(currentServerId()))
+          .containsKey(song.id)) {
         currentSong = song;
         songDownloadingProgress.value = 0;
         final write = debugWriteFileStream ?? writeFileStream;
@@ -174,17 +184,14 @@ class Downloader extends GetxService {
     final settingsScreenController = Get.find<SettingsScreenController>();
     final downloadingFormat = settingsScreenController.downloadingFormat.string;
     final backendType = song.extras?['backendType']?.toString();
-    final isNonYouTube = backendType == 'jellyfin' ||
-        backendType == 'subsonic' ||
-        backendType == 'plex';
+    final isNonYouTube = backendUsesDirectStreamDownload(backendType);
     Audio? requiredAudioStream;
     if (!isNonYouTube) {
       final playerResponse = await StreamProvider.fetch(song.id);
       if (!playerResponse.playable) {
-        _showDownloadSnack(
-            playerResponse.errorKind == StreamErrorKind.network
-                ? l10nFromPrefs().networkError
-                : playerResponse.statusMSG);
+        _showDownloadSnack(playerResponse.errorKind == StreamErrorKind.network
+            ? l10nFromPrefs().networkError
+            : playerResponse.statusMSG);
         printINFO("Requested song is not downloadable. You may try again");
         return false;
       }
@@ -267,8 +274,8 @@ class Downloader extends GetxService {
       response = await _dio.download(requiredAudioStream.url, filePath,
           options: downloadHeaders.isEmpty
               ? null
-              : Options(headers: downloadHeaders), onReceiveProgress:
-          (count, total) {
+              : Options(headers: downloadHeaders),
+          onReceiveProgress: (count, total) {
         if (total <= 0) return;
         songDownloadingProgress.value = ((count / total) * 100).toInt();
       });
@@ -285,7 +292,9 @@ class Downloader extends GetxService {
       return false;
     }
     final downloadedFile = File(filePath);
-    if (!await downloadedFile.exists() || await downloadedFile.length() == 0) {
+    final downloadedFileSize =
+        await downloadedFile.exists() ? await downloadedFile.length() : 0;
+    if (downloadedFileSize == 0) {
       _showDownloadSnack(l10nFromPrefs().downloadError3);
       printINFO("Downloading failed due to empty file output");
       return false;
@@ -311,7 +320,15 @@ class Downloader extends GetxService {
     try {
       final thumbnailPath =
           "${settingsScreenController.supportDirPath}/thumbnails/${song.id}.png";
-      await _dio.downloadUri(song.artUri!, thumbnailPath);
+      final thumbnailHeaders = await settingsScreenController
+          .mediaRequestHeadersFor(song.artUri!.toString());
+      await _dio.downloadUri(
+        song.artUri!,
+        thumbnailPath,
+        options: thumbnailHeaders.isEmpty
+            ? null
+            : Options(headers: thumbnailHeaders),
+      );
     } catch (e, st) {
       printWarning(
           '[RECOVERABLE][opId=download.saveThumbnail] Failed to save thumbnail for songId=${song.id}: $e\n$st');
@@ -325,6 +342,7 @@ class Downloader extends GetxService {
     songJson["streamInfo"] = [true, streamInfoJson];
 
     Hive.box(songDownloadsBoxName(currentServerId())).put(song.id, songJson);
+    unawaited(reportServerDownload(song, fileSize: downloadedFileSize));
     Get.find<LibrarySongsController>().librarySongsList.add(song);
     printINFO("Downloaded successfully");
 
@@ -337,10 +355,10 @@ class Downloader extends GetxService {
       }
 
       final imageUrl = song.artUri!.toString();
-      final coverBytes = (await NetworkAssetBundle(Uri.parse(imageUrl))
-              .load(imageUrl))
-          .buffer
-          .asUint8List();
+      final coverBytes =
+          (await NetworkAssetBundle(Uri.parse(imageUrl)).load(imageUrl))
+              .buffer
+              .asUint8List();
 
       final audioFile = await Phonic.fromFileAsync(filePath);
 
@@ -373,6 +391,24 @@ class Downloader extends GetxService {
       printERROR("$e");
     }
     return true;
+  }
+
+  @visibleForTesting
+  Future<void> reportServerDownload(MediaItem song, {int? fileSize}) async {
+    try {
+      final settingsScreenController = Get.find<SettingsScreenController>();
+      if (settingsScreenController.activeServer?.type != ServerType.doudou) {
+        return;
+      }
+      await settingsScreenController.currentBackend.reportDownload(
+        MediaItemBuilder.toJson(song),
+        state: 'complete',
+        fileSize: fileSize,
+      );
+    } catch (e, st) {
+      printWarning(
+          '[RECOVERABLE][opId=download.reportServerDownload] Failed to report download for songId=${song.id}: $e\n$st');
+    }
   }
 
   /// Shows a download error snackbar when a UI context exists. Download jobs

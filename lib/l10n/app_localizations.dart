@@ -3352,6 +3352,48 @@ abstract class AppLocalizations {
   /// In en_AU, this message translates to:
   /// **'No playlists in your library'**
   String get noPlaylistsInLibrary;
+
+  /// No description provided for @doudouServer.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Doudou server'**
+  String get doudouServer;
+
+  /// No description provided for @serverVersionMismatch.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Server version mismatch'**
+  String get serverVersionMismatch;
+
+  /// No description provided for @serverVersionClientNewer.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'This client is newer than the server. Update the server when possible.'**
+  String get serverVersionClientNewer;
+
+  /// No description provided for @serverVersionServerNewer.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'The server is newer than this client. Update the app when possible.'**
+  String get serverVersionServerNewer;
+
+  /// No description provided for @serverVersionIncompatible.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'This client and server are not compatible. Update before continuing.'**
+  String get serverVersionIncompatible;
+
+  /// No description provided for @serverUpdateAvailable.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'A server update is available'**
+  String get serverUpdateAvailable;
+
+  /// No description provided for @serverPlainHttpWarning.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'This server advertises plain HTTP. Use TLS or a trusted private network.'**
+  String get serverPlainHttpWarning;
 }
 
 class _AppLocalizationsDelegate

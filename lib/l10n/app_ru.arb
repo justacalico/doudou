@@ -1173,5 +1173,19 @@
   "noArtistsInLibrary": "В вашей библиотеке нет исполнителей",
   "@noArtistsInLibrary": {},
   "noPlaylistsInLibrary": "В вашей библиотеке нет плейлистов",
-  "@noPlaylistsInLibrary": {}
+  "@noPlaylistsInLibrary": {},
+  "doudouServer": "Сервер Doudou",
+  "@doudouServer": {},
+  "serverVersionMismatch": "Несовпадение версий сервера",
+  "@serverVersionMismatch": {},
+  "serverVersionClientNewer": "Клиент новее сервера. Обновите сервер при возможности.",
+  "@serverVersionClientNewer": {},
+  "serverVersionServerNewer": "Сервер новее этого клиента. Обновите приложение при возможности.",
+  "@serverVersionServerNewer": {},
+  "serverVersionIncompatible": "Клиент и сервер несовместимы. Обновите их перед продолжением.",
+  "@serverVersionIncompatible": {},
+  "serverUpdateAvailable": "Доступно обновление сервера",
+  "@serverUpdateAvailable": {},
+  "serverPlainHttpWarning": "Сервер использует обычный HTTP. Используйте TLS или доверенную частную сеть.",
+  "@serverPlainHttpWarning": {}
 }

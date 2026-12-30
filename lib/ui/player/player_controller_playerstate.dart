@@ -226,10 +226,9 @@ mixin _PlayerStateMixin on _PlayerControllerBase {
         // _fetchAndAddRadioSongs load the first radio page; with length 1 the
         // old check (index >= length - 2) is always true and duplicated fetches.
         if (radioInitiatorItem != null && currentQueue.length >= 2) {
-          final currentIndex = currentQueue
-              .indexWhere((element) => element.id == mediaItem.id);
-          if (currentIndex >= 0 &&
-              currentIndex >= currentQueue.length - 2) {
+          final currentIndex =
+              currentQueue.indexWhere((element) => element.id == mediaItem.id);
+          if (currentIndex >= 0 && currentIndex >= currentQueue.length - 2) {
             // Enable radio mode if not already enabled
             if (!isRadioModeOn) {
               isRadioModeOn = true;
@@ -251,7 +250,8 @@ mixin _PlayerStateMixin on _PlayerControllerBase {
             }
             // Skip if already adding continuation to prevent race condition
             if (!_isAddingRadioContinuation) {
-              printINFO('Radio continuation triggered: currentIndex=$currentIndex, queueLength=${currentQueue.length}');
+              printINFO(
+                  'Radio continuation triggered: currentIndex=$currentIndex, queueLength=${currentQueue.length}');
               _diag.logEvent(
                 category: 'radio',
                 message: 'radio_continuation_triggered',
@@ -270,12 +270,13 @@ mixin _PlayerStateMixin on _PlayerControllerBase {
         // Pre-fetch the next Supermix page when approaching the end of the
         // queue so the mix never runs out of songs.
         if (isSupermixModeOn && currentQueue.length >= 2) {
-          final currentIndex = currentQueue
-              .indexWhere((element) => element.id == mediaItem.id);
+          final currentIndex =
+              currentQueue.indexWhere((element) => element.id == mediaItem.id);
           if (currentIndex >= 0 &&
               currentIndex >= currentQueue.length - 3 &&
               !_isAddingSupermixContinuation) {
-            printINFO('Supermix continuation triggered: currentIndex=$currentIndex, queueLength=${currentQueue.length}');
+            printINFO(
+                'Supermix continuation triggered: currentIndex=$currentIndex, queueLength=${currentQueue.length}');
             _diag.logEvent(
               category: 'supermix',
               message: 'supermix_continuation_triggered',
@@ -318,24 +319,51 @@ mixin _PlayerStateMixin on _PlayerControllerBase {
   Future<void> _restorePrevSession() async {
     final restrorePrevSessionEnabled =
         Hive.box("AppPrefs").get("restrorePlaybackSession") ?? false;
-    if (restrorePrevSessionEnabled) {
+    if (!restrorePrevSessionEnabled) return;
+
+    List<MediaItem>? songList;
+    int? currentIndex;
+    int? position;
+    final settings = Get.find<SettingsScreenController>();
+    if (settings.activeServer?.type == ServerType.doudou) {
+      try {
+        final remoteQueue = await settings.currentBackend.loadQueue();
+        final tracks = remoteQueue?['tracks'] as List?;
+        if (tracks != null && tracks.isNotEmpty) {
+          songList = tracks
+              .map((e) => MediaItemBuilder.fromJson(
+                  Map<dynamic, dynamic>.from(e as Map)))
+              .toList();
+          currentIndex = remoteQueue?['currentIndex'] as int?;
+          position = remoteQueue?['positionMs'] as int?;
+        }
+      } catch (e, st) {
+        printWarning(
+            '[RECOVERABLE][opId=player.restoreDoudouQueue] Failed to load remote queue: $e\n$st');
+      }
+    }
+
+    if (songList == null) {
       final prevSessionData =
           await Hive.openBox(prevSessionDataBoxName(currentServerId()));
       if (prevSessionData.keys.isNotEmpty) {
-        final songList = (prevSessionData.get("queue") as List)
+        songList = (prevSessionData.get("queue") as List)
             .map((e) => MediaItemBuilder.fromJson(e))
             .toList();
-        final int currentIndex = prevSessionData.get("index");
-        final int position = prevSessionData.get("position");
-        prevSessionData.close();
-        await _audioHandler.addQueueItems(songList);
-        _playerPanelCheck(restoreSession: true);
-        await _audioHandler.customAction("playByIndex", {
-          "index": currentIndex,
-          "position": position,
-          "restoreSession": true
-        });
+        currentIndex = prevSessionData.get("index");
+        position = prevSessionData.get("position");
       }
+      await prevSessionData.close();
+    }
+
+    if (songList != null && currentIndex != null && position != null) {
+      await _audioHandler.addQueueItems(songList);
+      _playerPanelCheck(restoreSession: true);
+      await _audioHandler.customAction("playByIndex", {
+        "index": currentIndex,
+        "position": position,
+        "restoreSession": true
+      });
     }
   }
 

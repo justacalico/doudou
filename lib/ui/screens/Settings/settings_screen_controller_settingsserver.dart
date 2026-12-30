@@ -112,7 +112,48 @@ mixin _SettingsServerMixin on _SettingsScreenControllerBase {
         return AppLocalizations.of(Get.context!)!.jellyfin;
       case ServerType.plex:
         return AppLocalizations.of(Get.context!)!.plex;
+      case ServerType.doudou:
+        return AppLocalizations.of(Get.context!)!.doudouServer;
     }
+  }
+
+  void _clearDoudouServerMeta() {
+    doudouServerCompatibility.value = null;
+    doudouServerSecurityWarnings.clear();
+    doudouServerUpdateAvailable.value = false;
+    doudouServerLatestVersion.value = null;
+  }
+
+  @override
+  void _refreshDoudouServerMeta() {
+    final server = activeServer;
+    if (server?.type != ServerType.doudou) {
+      _clearDoudouServerMeta();
+      return;
+    }
+    final backend = backendForServer(server!);
+    if (backend is! DoudouServerBackend) {
+      _clearDoudouServerMeta();
+      return;
+    }
+    unawaited(() async {
+      try {
+        final meta = await backend.serverMeta();
+        if (activeServer?.id != server.id) return;
+        doudouServerCompatibility.value = compareServerVersions(
+          clientVersion: currentVersion,
+          serverVersion: meta.serverVersion,
+          minimumClientVersion: meta.minimumClientVersion,
+        );
+        doudouServerSecurityWarnings.assignAll(meta.securityWarnings);
+        doudouServerUpdateAvailable.value = meta.updateAvailable;
+        doudouServerLatestVersion.value = meta.latestVersion;
+      } catch (e, st) {
+        printWarning(
+            '[RECOVERABLE][opId=settings.doudouServerMeta] Failed to load server metadata: $e\n$st');
+        if (activeServer?.id == server.id) _clearDoudouServerMeta();
+      }
+    }());
   }
 
   void invalidateBackendCache() {

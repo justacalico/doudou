@@ -240,6 +240,7 @@ mixin _SettingsStateMixin on _SettingsScreenControllerBase {
 
   void _onActiveServerChanged() {
     invalidateBackendCache();
+    _refreshDoudouServerMeta();
     if (Get.isRegistered<ServerSyncService>()) {
       unawaited(Get.find<ServerSyncService>().syncNow());
     }
@@ -388,6 +389,8 @@ mixin _SettingsStateMixin on _SettingsScreenControllerBase {
       if (backend is JellyfinBackend) {
         await backend.getLibraryPlaylists();
       } else if (backend is SubsonicBackend) {
+        await backend.getLibraryPlaylists();
+      } else if (backend is DoudouServerBackend) {
         await backend.getLibraryPlaylists();
       }
       return null;

@@ -1177,5 +1177,19 @@
   "noArtistsInLibrary": "No artists in your library",
   "@noArtistsInLibrary": {},
   "noPlaylistsInLibrary": "No playlists in your library",
-  "@noPlaylistsInLibrary": {}
+  "@noPlaylistsInLibrary": {},
+  "doudouServer": "Doudou server",
+  "@doudouServer": {},
+  "serverVersionMismatch": "Server version mismatch",
+  "@serverVersionMismatch": {},
+  "serverVersionClientNewer": "This client is newer than the server. Update the server when possible.",
+  "@serverVersionClientNewer": {},
+  "serverVersionServerNewer": "The server is newer than this client. Update the app when possible.",
+  "@serverVersionServerNewer": {},
+  "serverVersionIncompatible": "This client and server are not compatible. Update before continuing.",
+  "@serverVersionIncompatible": {},
+  "serverUpdateAvailable": "A server update is available",
+  "@serverUpdateAvailable": {},
+  "serverPlainHttpWarning": "This server advertises plain HTTP. Use TLS or a trusted private network.",
+  "@serverPlainHttpWarning": {}
 }

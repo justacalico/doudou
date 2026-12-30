@@ -68,7 +68,8 @@ class _AddServerDialogState extends State<AddServerDialog> {
   bool get _needsCredentials =>
       widget.serverType == ServerType.subsonic ||
       widget.serverType == ServerType.jellyfin ||
-      widget.serverType == ServerType.plex;
+      widget.serverType == ServerType.plex ||
+      widget.serverType == ServerType.doudou;
 
   String _title(BuildContext context) {
     final l10n = context.l10n;
@@ -159,8 +160,8 @@ class _AddServerDialogState extends State<AddServerDialog> {
                       Expanded(
                         child: Text(
                           l10n.httpInsecureWarning,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.error),
+                          style: theme.textTheme.bodySmall
+                              ?.copyWith(color: theme.colorScheme.error),
                         ),
                       ),
                     ],

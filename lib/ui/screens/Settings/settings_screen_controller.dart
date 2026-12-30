@@ -36,7 +36,9 @@ import '/services/backend/backend_factory.dart';
 import '/services/backend/jellyfin_backend.dart';
 import '/services/backend/music_backend.dart';
 import '/services/backend/subsonic_backend.dart';
+import '/services/backend/doudou_server_backend.dart';
 import '/services/backend/noop_backend.dart';
+import '/services/doudou_api/version_compatibility.dart';
 
 part 'settings_screen_controller_settingsscreencontrollerbase.dart';
 part 'settings_screen_controller_settingsdiagnostics.dart';

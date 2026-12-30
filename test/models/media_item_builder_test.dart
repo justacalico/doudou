@@ -58,7 +58,11 @@ void main() {
       final item = MediaItemBuilder.fromJson({
         'title': 'T',
         'videoId': 'v',
-        'artists': ['string', 42, {'name': 'OK'}],
+        'artists': [
+          'string',
+          42,
+          {'name': 'OK'}
+        ],
       });
 
       expect(item.artist, 'OK');
@@ -259,6 +263,8 @@ void main() {
           'year': '2024',
           'backendType': 'subsonic',
           'serverId': 2,
+          'doudouMediaId': 'media-1',
+          'doudouBackendId': 'backend-1',
         },
       );
 
@@ -272,7 +278,25 @@ void main() {
       expect(json['year'], '2024');
       expect(json['backendType'], 'subsonic');
       expect(json['serverId'], 2);
-      expect((json['thumbnails'] as List).first['url'], 'https://example.com/t.jpg');
+      expect(json['doudouMediaId'], 'media-1');
+      expect(json['doudouBackendId'], 'backend-1');
+      expect((json['thumbnails'] as List).first['url'],
+          'https://example.com/t.jpg');
+    });
+
+    test('preserves doudou media identity through a serialized round trip', () {
+      final json = {
+        'title': 'Song',
+        'videoId': 'upstream-song',
+        'doudouMediaId': 'media-1',
+        'doudouBackendId': 'backend-1',
+      };
+
+      final item = MediaItemBuilder.fromJson(json);
+      final serialized = MediaItemBuilder.toJson(item);
+
+      expect(serialized['doudouMediaId'], 'media-1');
+      expect(serialized['doudouBackendId'], 'backend-1');
     });
   });
 }
