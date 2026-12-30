@@ -9,6 +9,8 @@ previously per-version files that lived under `changelog/`.
 - 重构应用更新检查 - (671902f) - HttpAnimations
 - Added a Rust and PostgreSQL Doudou server with account management, upstream media backends, private libraries, playback state sync, media proxying, backups, imports and Docker deployment.
 - Added Doudou server support to the client, including first-run setup, secure session storage, catalog browsing, private library state, downloads and server compatibility warnings.
+- Completed the Doudou server client rollout with LAN discovery, server-side event invalidation, offline cached library and playlist browsing, session management, safe update and rollback actions, download reconciliation, upstream playlist mutation support, and a transitional client-direct YouTube Music catalog.
+- Removed the legacy Dart sync server and native headless runner mode. Hive remains only for settings, downloads and offline caches, while synchronized favorites, playlists, history, progress and queue state belong to the server.
 
 - - -
 

@@ -331,6 +331,31 @@ mod tests {
     }
 
     #[test]
+    fn parses_real_hive_backup_fixture() {
+        let boxes = parse_hmb(include_bytes!("../fixtures/legacy_backup.hmb")).unwrap();
+        let favorites = boxes
+            .iter()
+            .find(|hive_box| hive_box.name == "libfav")
+            .expect("favorite box");
+        let song = favorites
+            .values
+            .get("fixture-fav")
+            .and_then(Value::as_object)
+            .expect("fixture favorite");
+        assert_eq!(
+            song.get("title").and_then(Value::as_str),
+            Some("Fixture favorite")
+        );
+        assert!(boxes.iter().any(|hive_box| hive_box.name == "librp"));
+        assert!(boxes
+            .iter()
+            .any(|hive_box| hive_box.name == "libraryplaylists"));
+        assert!(boxes
+            .iter()
+            .any(|hive_box| hive_box.name == "fixture-playlist"));
+    }
+
+    #[test]
     fn converts_legacy_song_json() {
         let backend_id = uuid::Uuid::new_v4();
         let song = legacy_song(

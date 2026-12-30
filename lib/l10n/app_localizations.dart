@@ -929,6 +929,12 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get cancel;
 
+  /// No description provided for @confirm.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Confirm'**
+  String get confirm;
+
   /// No description provided for @create.
   ///
   /// In en_AU, this message translates to:
@@ -2110,6 +2116,78 @@ abstract class AppLocalizations {
   /// In en_AU, this message translates to:
   /// **'Scanning...'**
   String get scanning;
+
+  /// No description provided for @scanNetwork.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Scan network'**
+  String get scanNetwork;
+
+  /// No description provided for @manageSessions.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Manage sessions'**
+  String get manageSessions;
+
+  /// No description provided for @updateServer.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Update server'**
+  String get updateServer;
+
+  /// No description provided for @rollbackServer.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Roll back server'**
+  String get rollbackServer;
+
+  /// No description provided for @serverUpdateStarted.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Server update started'**
+  String get serverUpdateStarted;
+
+  /// No description provided for @serverRollbackStarted.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Server rollback started'**
+  String get serverRollbackStarted;
+
+  /// No description provided for @revoke.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Revoke'**
+  String get revoke;
+
+  /// No description provided for @downloadStorage.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Download storage'**
+  String get downloadStorage;
+
+  /// No description provided for @downloadsArePerDevice.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Downloads are per-device. Server records are informational only.'**
+  String get downloadsArePerDevice;
+
+  /// No description provided for @cleanUp.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Clean up'**
+  String get cleanUp;
+
+  /// No description provided for @reconcile.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Reconcile'**
+  String get reconcile;
+
+  /// No description provided for @noServersFound.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'No servers found'**
+  String get noServersFound;
 
   /// No description provided for @downFilesFound.
   ///

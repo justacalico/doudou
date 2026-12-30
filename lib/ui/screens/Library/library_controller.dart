@@ -19,7 +19,6 @@ import '/services/utils.dart';
 import '../Settings/settings_screen_controller.dart';
 import '/services/piped_service.dart';
 import '/services/library_sync_service.dart';
-import '/services/server_sync_service.dart';
 import '../../../utils/helper.dart';
 import '/models/album.dart';
 import '/models/artist.dart';
@@ -129,7 +128,8 @@ class LibrarySongsController extends GetxController {
         .whereType<MediaItem>()
         .toList();
 
-    final downloadsBox = await Hive.openBox(songDownloadsBoxName(currentServerId()));
+    final downloadsBox =
+        await Hive.openBox(songDownloadsBoxName(currentServerId()));
     songs.addAll(downloadsBox.values
         .map<MediaItem?>((item) => MediaItemBuilder.fromJson(item))
         .whereType<MediaItem>()
@@ -143,11 +143,6 @@ class LibrarySongsController extends GetxController {
 
     if (isYouTube) {
       final serverId = currentServerId();
-      await pullLibraryBoxes({
-        libraryAlbumsBoxName(serverId),
-        libFavBoxName(serverId),
-        'LibraryPlaylists',
-      });
       final seenIds = songs.map((s) => s.id).toSet();
 
       // Songs from library albums (stored per-album by browseId).
@@ -326,7 +321,8 @@ class LibrarySongsController extends GetxController {
   }
 
   Future<void> deleteMultipleSongs(List<MediaItem> songs) async {
-    final downloadsBox = await Hive.openBox(songDownloadsBoxName(currentServerId()));
+    final downloadsBox =
+        await Hive.openBox(songDownloadsBoxName(currentServerId()));
     final cacheBox = await Hive.openBox(songsCacheBoxName(currentServerId()));
     for (MediaItem element in songs) {
       if (downloadsBox.containsKey(element.id)) {
@@ -458,7 +454,6 @@ class LibraryPlaylistsController extends GetxController
       return;
     }
 
-    await pullLibraryBoxes({'LibraryPlaylists'});
     final prefix = 's_${serverId}_';
     final box = await Hive.openBox("LibraryPlaylists");
     if (serverId == 0) {
@@ -594,16 +589,15 @@ class LibraryPlaylistsController extends GetxController
 
       final settings = Get.find<SettingsScreenController>();
       final activeServer = settings.activeServer;
-      final isNonYouTube = activeServer != null &&
-          activeServer.type != ServerType.youtubeMusic;
+      final isNonYouTube =
+          activeServer != null && activeServer.type != ServerType.youtubeMusic;
 
       // For non-YouTube backends (Subsonic, Jellyfin, Plex), create on the server
       if (isNonYouTube && playlistCreationMode.value == "local") {
         creationInProgress.value = true;
         final backend = settings.currentBackend;
         final songIds = songItems?.map((e) => e.id).toList() ?? <String>[];
-        final remoteId =
-            await backend.createPlaylist(title, songIds: songIds);
+        final remoteId = await backend.createPlaylist(title, songIds: songIds);
         if (remoteId == null) {
           creationInProgress.value = false;
           return false;
@@ -925,7 +919,6 @@ class LibraryAlbumsController extends GetxController {
         Get.find<LibrarySyncService>().maybeSyncKindIfStale(LibraryKind.albums),
       );
     } else {
-      await pullLibraryBoxes({libraryAlbumsBoxName(currentServerId())});
       final box = await Hive.openBox(libraryAlbumsBoxName(currentServerId()));
       libraryAlbums.value = box.values
           .map<Album?>((item) => Album.fromJson(item))
@@ -1004,7 +997,6 @@ class LibraryArtistsController extends GetxController {
       unawaited(Get.find<LibrarySyncService>()
           .maybeSyncKindIfStale(LibraryKind.artists));
     } else {
-      await pullLibraryBoxes({libraryArtistsBoxName(currentServerId())});
       final box = await Hive.openBox(libraryArtistsBoxName(currentServerId()));
       libraryArtists.value = box.values
           .map<Artist?>((item) => Artist.fromJson(item))

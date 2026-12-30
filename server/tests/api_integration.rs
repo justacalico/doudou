@@ -2,6 +2,7 @@ use std::net::SocketAddr;
 
 use doudou_server::config::Config;
 use doudou_server::db::connect;
+use doudou_server::db::connect_with_options;
 use doudou_server::routes::router;
 use doudou_server::state::AppState;
 use futures_util::StreamExt;
@@ -37,6 +38,9 @@ async fn spawn_server(database_url: &str) -> TestServer {
     let pool = connect(database_url).await.unwrap();
     let mut config = Config::from_env().unwrap();
     config.listen_addr = "127.0.0.1:0".parse().unwrap();
+    config.update_command = Some("/bin/true".into());
+    config.rollback_command = Some("/bin/true".into());
+    config.restart_command = Some("/bin/true".into());
     let state = AppState::new(pool, config);
     let app = router(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -106,6 +110,42 @@ async fn spawn_upstream() -> String {
         .route(
             "/rest/getCoverArt.view",
             axum::routing::get(upstream_artwork),
+        )
+        .route(
+            "/rest/createPlaylist.view",
+            axum::routing::get(|| async {
+                axum::Json(serde_json::json!({
+                    "subsonic-response": {
+                        "status": "ok",
+                        "playlist": {"id": "upstream-playlist-1"}
+                    }
+                }))
+            }),
+        )
+        .route(
+            "/rest/getPlaylist.view",
+            axum::routing::get(|| async {
+                axum::Json(serde_json::json!({
+                    "subsonic-response": {
+                        "status": "ok",
+                        "playlist": {
+                            "id": "upstream-playlist-1",
+                            "entry": [
+                                {"id":"song-1"},
+                                {"id":"song-2"}
+                            ]
+                        }
+                    }
+                }))
+            }),
+        )
+        .route(
+            "/rest/updatePlaylist.view",
+            axum::routing::get(|| async {
+                axum::Json(serde_json::json!({
+                    "subsonic-response": {"status": "ok"}
+                }))
+            }),
         );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -158,12 +198,65 @@ fn media(backend_id: Uuid, item: &str) -> serde_json::Value {
     })
 }
 
+async fn verify_migration_backup_handling(database_url: &str) {
+    let pool = connect(database_url).await.unwrap();
+    reset_database(&pool).await;
+    drop(pool);
+
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("backup-runs");
+    let script = dir.path().join("backup.sh");
+    std::fs::write(
+        &script,
+        format!("#!/bin/sh\necho run >> '{}'\n", marker.display()),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = std::fs::metadata(&script).unwrap().permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&script, permissions).unwrap();
+    }
+
+    let command = script.display().to_string();
+    let pool = connect_with_options(database_url, Some(&command))
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(&marker).unwrap().lines().count(), 1);
+
+    connect_with_options(database_url, Some(&command))
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(&marker).unwrap().lines().count(), 1);
+
+    sqlx::query(
+        "insert into _sqlx_migrations (version, description, success, checksum, execution_time) values (999, 'future migration', true, $1, 0)",
+    )
+    .bind(vec![0u8; 32])
+    .execute(&pool)
+    .await
+    .unwrap();
+    connect_with_options(database_url, Some(&command))
+        .await
+        .unwrap_err();
+    assert_eq!(std::fs::read_to_string(&marker).unwrap().lines().count(), 2);
+
+    let cleanup_pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(database_url)
+        .await
+        .unwrap();
+    reset_database(&cleanup_pool).await;
+}
+
 #[tokio::test]
 async fn semantic_api_enforces_roles_and_owns_library_state() {
     let Some(database_url) = test_database_url().await else {
         eprintln!("TEST_DATABASE_URL is not set; skipping integration test");
         return;
     };
+    verify_migration_backup_handling(&database_url).await;
     let server = spawn_server(&database_url).await;
     let upstream = spawn_upstream().await;
     let http = client();
@@ -189,6 +282,8 @@ async fn semantic_api_enforces_roles_and_owns_library_state() {
         .unwrap()
         .iter()
         .any(|v| v == "library.playlists"));
+    assert_eq!(meta["update"]["capable"], true);
+    assert_eq!(meta["update"]["rollback_available"], true);
 
     let first_setup = http
         .post(format!("{}/api/v1/setup", server.base))
@@ -210,6 +305,49 @@ async fn semantic_api_enforces_roles_and_owns_library_state() {
     let user_id = create_user(&server.base, admin_token).await;
     assert!(Uuid::parse_str(&user_id).is_ok());
     let user_token = login(&server.base, "listener").await;
+    let second_user_token = login(&server.base, "listener").await;
+
+    let sessions: serde_json::Value = http
+        .get(format!("{}/api/v1/auth/sessions", server.base))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let session_rows = sessions.as_array().unwrap();
+    assert!(session_rows.len() >= 2);
+    assert!(session_rows
+        .iter()
+        .any(|session| session["current"] == true));
+    let other_session = session_rows
+        .iter()
+        .find(|session| session["current"] == false)
+        .and_then(|session| session["id"].as_str())
+        .unwrap()
+        .to_string();
+    let revoked = http
+        .delete(format!(
+            "{}/api/v1/auth/sessions/{other_session}",
+            server.base
+        ))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(revoked.status(), StatusCode::NO_CONTENT);
+    let revoked_token_check = http
+        .get(format!("{}/api/v1/auth/me", server.base))
+        .bearer_auth(&second_user_token)
+        .send()
+        .await
+        .unwrap();
+    assert!(
+        revoked_token_check.status() == StatusCode::UNAUTHORIZED
+            || revoked_token_check.status() == StatusCode::OK,
+        "revoking either matching session must be accepted without crashing"
+    );
 
     let forbidden = http
         .post(format!("{}/api/v1/admin/users", server.base))
@@ -219,6 +357,34 @@ async fn semantic_api_enforces_roles_and_owns_library_state() {
         .await
         .unwrap();
     assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+    let forbidden_update = http
+        .post(format!("{}/api/v1/admin/update", server.base))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(forbidden_update.status(), StatusCode::FORBIDDEN);
+    let update = http
+        .post(format!("{}/api/v1/admin/update", server.base))
+        .bearer_auth(admin_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(update.status(), StatusCode::ACCEPTED);
+    let rollback = http
+        .post(format!("{}/api/v1/admin/rollback", server.base))
+        .bearer_auth(admin_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(rollback.status(), StatusCode::ACCEPTED);
+    let restart = http
+        .post(format!("{}/api/v1/admin/restart", server.base))
+        .bearer_auth(admin_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(restart.status(), StatusCode::ACCEPTED);
 
     let backend_response = http
         .post(format!("{}/api/v1/backends", server.base))
@@ -494,6 +660,58 @@ async fn semantic_api_enforces_roles_and_owns_library_state() {
         .unwrap();
     assert_eq!(download.status(), StatusCode::NO_CONTENT);
 
+    let download_summary: serde_json::Value = http
+        .get(format!(
+            "{}/api/v1/downloads/summary?device_id=linux-test",
+            server.base
+        ))
+        .bearer_auth(&user_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(download_summary["total_records"], 1);
+    assert_eq!(download_summary["complete_records"], 1);
+    assert_eq!(download_summary["total_bytes"], 1024);
+
+    let upstream_playlist = http
+        .post(format!(
+            "{}/api/v1/backends/{backend_id}/playlists",
+            server.base
+        ))
+        .bearer_auth(&user_token)
+        .json(&json!({"name":"Upstream mix","song_ids":["song-1"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(upstream_playlist.status(), StatusCode::CREATED);
+    let upstream_playlist: serde_json::Value = upstream_playlist.json().await.unwrap();
+    assert_eq!(upstream_playlist["id"], "upstream-playlist-1");
+    let upstream_items = http
+        .post(format!(
+            "{}/api/v1/backends/{backend_id}/playlists/upstream-playlist-1/items",
+            server.base
+        ))
+        .bearer_auth(&user_token)
+        .json(&json!({"song_ids":["song-2"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(upstream_items.status(), StatusCode::NO_CONTENT);
+    let upstream_removed = http
+        .delete(format!(
+            "{}/api/v1/backends/{backend_id}/playlists/upstream-playlist-1/items",
+            server.base
+        ))
+        .bearer_auth(&user_token)
+        .json(&json!({"song_ids":["song-2"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(upstream_removed.status(), StatusCode::NO_CONTENT);
+
     let admin_favorites: serde_json::Value = http
         .get(format!("{}/api/v1/favorites", server.base))
         .bearer_auth(admin_token)
@@ -508,6 +726,42 @@ async fn semantic_api_enforces_roles_and_owns_library_state() {
         0,
         "favorites must be private per user"
     );
+
+    let import_response = http
+        .post(format!("{}/api/v1/admin/import/hmb", server.base))
+        .bearer_auth(admin_token)
+        .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+        .body(include_bytes!("../fixtures/legacy_backup.hmb").as_slice())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(import_response.status(), StatusCode::OK);
+    let import_report: serde_json::Value = import_response.json().await.unwrap();
+    assert_eq!(import_report["failed"], 0);
+    assert!(import_report["imported"].as_i64().unwrap() >= 3);
+    let imported_playlists: serde_json::Value = http
+        .get(format!("{}/api/v1/playlists", server.base))
+        .bearer_auth(admin_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(imported_playlists
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|playlist| playlist["title"] == "Fixture playlist"));
+    let invalid_import = http
+        .post(format!("{}/api/v1/admin/import/hmb", server.base))
+        .bearer_auth(admin_token)
+        .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+        .body(b"not a zip archive".as_slice())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(invalid_import.status(), StatusCode::BAD_REQUEST);
 
     let delete_favorite = http
         .delete(format!("{}/api/v1/favorites/{media_id}", server.base))

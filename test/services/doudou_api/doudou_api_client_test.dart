@@ -340,6 +340,111 @@ void main() {
     expect(meta.updateAvailable, isTrue);
   });
 
+  test(
+      'sessions downloads admin and upstream playlist methods use their routes',
+      () async {
+    late _FakeAdapter adapter;
+    adapter = _FakeAdapter((request) {
+      if (request.uri.path == '/api/v1/auth/sessions') {
+        return _json([
+          {
+            'id': 'session-1',
+            'user_id': 'user-1',
+            'device_name': 'Linux',
+            'created_at': '2026-01-01T00:00:00Z',
+            'expires_at': '2030-01-01T00:00:00Z',
+            'last_seen_at': '2026-01-02T00:00:00Z',
+            'last_ip': '192.168.1.2',
+            'current': true,
+          }
+        ]);
+      }
+      if (request.uri.path == '/api/v1/downloads/summary') {
+        return _json({
+          'device_id': 'linux',
+          'total_records': 3,
+          'complete_records': 2,
+          'missing_records': 1,
+          'total_bytes': 12345,
+        });
+      }
+      if (request.uri.path == '/api/v1/backends/backend-1/playlists') {
+        return _json({'id': 'upstream-1'}, 201);
+      }
+      return _json({}, 204);
+    });
+    final dio = Dio()..httpClientAdapter = adapter;
+    final client = DoudouApiClient(
+        baseUrl: 'https://server.example', dio: dio, token: 'token');
+
+    final sessions = await client.sessions();
+    final summary = await client.downloadSummary(deviceId: 'linux');
+    final upstreamId = await client
+        .createUpstreamPlaylist('backend-1', 'Road trip', songIds: ['song-1']);
+    await client.addUpstreamPlaylistItems('backend-1', upstreamId, ['song-2']);
+    await client
+        .removeUpstreamPlaylistItems('backend-1', upstreamId, ['song-2']);
+    await client.revokeSession('session-1');
+    await client.runServerUpdate();
+    await client.runServerRollback();
+    await client.restartServer();
+
+    expect(sessions.single.current, isTrue);
+    expect(sessions.single.lastIp, '192.168.1.2');
+    expect(summary.missingRecords, 1);
+    expect(upstreamId, 'upstream-1');
+    expect(
+        adapter.requests
+            .map((request) => '${request.method} ${request.uri.path}')
+            .toList(),
+        containsAll([
+          'DELETE /api/v1/auth/sessions/session-1',
+          'POST /api/v1/backends/backend-1/playlists/upstream-1/items',
+          'DELETE /api/v1/backends/backend-1/playlists/upstream-1/items',
+          'POST /api/v1/admin/update',
+          'POST /api/v1/admin/rollback',
+          'POST /api/v1/admin/restart',
+        ]));
+  });
+
+  test('event stream parses ids names and json payloads', () async {
+    final adapter = _FakeAdapter((request) => ResponseBody.fromString(
+          'event: ready\n'
+          'data: {"revision":4}\n'
+          '\n'
+          'event: playlists\n'
+          'id: 5\n'
+          'data: {"revision":5,"aggregate":"playlists"}\n'
+          '\n',
+          200,
+          headers: {
+            Headers.contentTypeHeader: ['text/event-stream']
+          },
+        ));
+    final dio = Dio()..httpClientAdapter = adapter;
+    final client = DoudouApiClient(
+        baseUrl: 'https://server.example', dio: dio, token: 'token');
+
+    final events = await client.events(since: 3).toList();
+
+    expect(events, hasLength(2));
+    expect(events.first.name, 'ready');
+    expect(events.first.revision, 4);
+    expect(events.last.name, 'playlists');
+    expect(events.last.id, '5');
+    expect(adapter.requests.single.uri.queryParameters['since'], '3');
+    expect(adapter.requests.single.headers['accept'], 'text/event-stream');
+  });
+
+  test('parseDoudouSseEvent joins multiline data and ignores comments', () {
+    final event = parseDoudouSseEvent(
+        ': ping\nevent: library\ndata: {"revision":\ndata: 6}\nid: 6');
+
+    expect(event, isNotNull);
+    expect(event!.name, 'library');
+    expect(event.revision, 6);
+    expect(parseDoudouSseEvent(': ping'), isNull);
+  });
   test('memory token store round trips and deletes tokens', () async {
     final store = MemoryDoudouTokenStore();
 

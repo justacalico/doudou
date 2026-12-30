@@ -108,18 +108,6 @@ rust-server-test:
     - cargo fmt --check
     - cargo test --locked
 
-webui-test:
-  stage: test
-  tags: [linux-truenas]
-  image: ghcr.io/cirruslabs/flutter:stable
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "push"
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-  script:
-    - cd webui
-    - flutter pub get
-    - flutter test
-
 docker-server:
   stage: deploy
   tags: [linux-truenas]

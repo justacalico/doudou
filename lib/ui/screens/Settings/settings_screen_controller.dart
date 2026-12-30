@@ -17,7 +17,6 @@ import '../../../utils/server_storage.dart';
 import '../../../utils/update_check_flag_file.dart';
 import '/services/piped_service.dart';
 import '/services/library_sync_service.dart';
-import '/services/server_sync_service.dart';
 import '/services/playback_diagnostics_service.dart';
 import '/services/discord_rpc_service.dart';
 import '/services/export_service.dart';

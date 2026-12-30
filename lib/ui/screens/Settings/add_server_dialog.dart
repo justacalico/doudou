@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import '/utils/app_l10n.dart';
 import '/models/server.dart';
+import '/services/doudou_api/lan_discovery.dart';
 import '/services/tv_service.dart';
 import '/ui/design/doudou_tokens.dart';
 import '/ui/screens/Settings/settings_dialogs.dart';
@@ -29,6 +30,7 @@ class _AddServerDialogState extends State<AddServerDialog> {
   late final TextEditingController _usernameController;
   late final TextEditingController _passwordController;
   late String _protocol;
+  bool _scanningLan = false;
 
   @override
   void initState() {
@@ -56,6 +58,45 @@ class _AddServerDialogState extends State<AddServerDialog> {
     _usernameController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _scanForLanServers() async {
+    setState(() => _scanningLan = true);
+    try {
+      final servers = await const DoudouLanDiscovery().discover();
+      if (!mounted) return;
+      if (servers.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.noServersFound)),
+        );
+        return;
+      }
+      final selected = await showDialog<DoudouLanServer>(
+        context: context,
+        builder: (dialogContext) => SimpleDialog(
+          title: Text(dialogContext.l10n.discover),
+          children: [
+            for (final server in servers)
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(dialogContext).pop(server),
+                child: Text(lanServerLabel(server)),
+              ),
+          ],
+        ),
+      );
+      if (selected == null || !mounted) return;
+      setState(() {
+        _protocol = 'http';
+        _urlController.text = selected.urlAuthority;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.connectionFailed)),
+      );
+    } finally {
+      if (mounted) setState(() => _scanningLan = false);
+    }
   }
 
   String _buildServerUrl() {
@@ -148,6 +189,17 @@ class _AddServerDialogState extends State<AddServerDialog> {
                   ),
                 ],
               ),
+              if (widget.serverType == ServerType.doudou &&
+                  widget.existing == null)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _scanningLan ? null : _scanForLanServers,
+                    icon: const Icon(Icons.wifi_find, size: 18),
+                    label:
+                        Text(_scanningLan ? l10n.scanning : l10n.scanNetwork),
+                  ),
+                ),
               if (_protocol == 'http')
                 Padding(
                   padding: const EdgeInsets.only(top: DoudouSpace.s8),

@@ -34,9 +34,6 @@ mixin _SettingsViewServerMixin on __SettingsViewStateBase {
           );
         }
 
-        final remote = all.where((s) => s.isRemote).toList();
-        final local = all.where((s) => !s.isRemote).toList();
-
         return RadioGroup<int>(
           groupValue: activeId,
           onChanged: (v) {
@@ -44,7 +41,7 @@ mixin _SettingsViewServerMixin on __SettingsViewStateBase {
           },
           child: Column(
             children: [
-              ...local.map((server) {
+              ...all.map((server) {
                 return _SettingsListTile(
                   leading: Icon(serverIcon(server.type),
                       color: colors.textSecondary),
@@ -117,35 +114,6 @@ mixin _SettingsViewServerMixin on __SettingsViewStateBase {
                   onTap: () => settings.setActiveServer(server.id),
                 );
               }),
-              if (remote.isNotEmpty) ...[
-                const SizedBox(height: DoudouSpace.s8),
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: DoudouSpace.s16),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      context.l10n.fromSyncServer,
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelMedium
-                          ?.copyWith(color: colors.textSecondary),
-                    ),
-                  ),
-                ),
-              ],
-              ...remote.map((server) {
-                return _SettingsListTile(
-                  leading: Icon(serverIcon(server.type),
-                      color: colors.textSecondary),
-                  title: server.name,
-                  subtitle: server.serverUrl?.isNotEmpty == true
-                      ? server.serverUrl!
-                      : serverTypeLabel(context, server.type),
-                  trailing: Radio<int>(value: server.id),
-                  onTap: () => settings.setActiveServer(server.id),
-                );
-              }),
             ],
           ),
         );
@@ -162,11 +130,16 @@ mixin _SettingsViewServerMixin on __SettingsViewStateBase {
         final active =
             matching.isEmpty ? settings.activeServer : matching.first;
         if (active?.type != ServerType.doudou) return const SizedBox.shrink();
-        return DoudouServerStatusTile(
-          compatibility: compatibility,
-          securityWarnings: warnings,
-          updateAvailable: updateAvailable,
-          latestVersion: latestVersion,
+        return Column(
+          children: [
+            DoudouServerStatusTile(
+              compatibility: compatibility,
+              securityWarnings: warnings,
+              updateAvailable: updateAvailable,
+              latestVersion: latestVersion,
+            ),
+            const DoudouServerManagementTile(),
+          ],
         );
       }),
       Obx(() {
@@ -182,23 +155,6 @@ mixin _SettingsViewServerMixin on __SettingsViewStateBase {
             child: Text(sync.isSyncing.value
                 ? context.l10n.syncing
                 : context.l10n.sync),
-          ),
-        );
-      }),
-      const SizedBox(height: DoudouSpace.s8),
-      Obx(() {
-        final deviceSync = Get.find<ServerSyncService>();
-        return _SettingsListTile(
-          leading: Icon(Icons.sync_outlined, color: colors.textSecondary),
-          title: context.l10n.deviceSync,
-          subtitle: deviceSync.enabled.value
-              ? (deviceSync.connected.value
-                  ? deviceSync.serverUrl.value
-                  : context.l10n.connectionFailed)
-              : context.l10n.deviceSyncDes,
-          onTap: () => showDialog(
-            context: context,
-            builder: (_) => const SyncServerDialog(),
           ),
         );
       }),

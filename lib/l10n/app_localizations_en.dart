@@ -467,6 +467,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancel => 'Cancel';
 
   @override
+  String get confirm => 'Confirm';
+
+  @override
   String get create => 'Create';
 
   @override
@@ -1087,6 +1090,43 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get scanning => 'Scanning...';
+
+  @override
+  String get scanNetwork => 'Scan network';
+
+  @override
+  String get manageSessions => 'Manage sessions';
+
+  @override
+  String get updateServer => 'Update server';
+
+  @override
+  String get rollbackServer => 'Roll back server';
+
+  @override
+  String get serverUpdateStarted => 'Server update started';
+
+  @override
+  String get serverRollbackStarted => 'Server rollback started';
+
+  @override
+  String get revoke => 'Revoke';
+
+  @override
+  String get downloadStorage => 'Download storage';
+
+  @override
+  String get downloadsArePerDevice =>
+      'Downloads are per-device. Server records are informational only.';
+
+  @override
+  String get cleanUp => 'Clean up';
+
+  @override
+  String get reconcile => 'Reconcile';
+
+  @override
+  String get noServersFound => 'No servers found';
 
   @override
   String get downFilesFound => 'downloaded files found';
@@ -2229,6 +2269,9 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
   String get cancel => 'Cancel';
 
   @override
+  String get confirm => 'Confirm';
+
+  @override
   String get create => 'Create';
 
   @override
@@ -2849,6 +2892,43 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
 
   @override
   String get scanning => 'Scanning...';
+
+  @override
+  String get scanNetwork => 'Scan network';
+
+  @override
+  String get manageSessions => 'Manage sessions';
+
+  @override
+  String get updateServer => 'Update server';
+
+  @override
+  String get rollbackServer => 'Roll back server';
+
+  @override
+  String get serverUpdateStarted => 'Server update started';
+
+  @override
+  String get serverRollbackStarted => 'Server rollback started';
+
+  @override
+  String get revoke => 'Revoke';
+
+  @override
+  String get downloadStorage => 'Download storage';
+
+  @override
+  String get downloadsArePerDevice =>
+      'Downloads are per-device. Server records are informational only.';
+
+  @override
+  String get cleanUp => 'Clean up';
+
+  @override
+  String get reconcile => 'Reconcile';
+
+  @override
+  String get noServersFound => 'No servers found';
 
   @override
   String get downFilesFound => 'downloaded files found';

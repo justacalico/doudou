@@ -32,6 +32,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/auth/login", post(auth::login))
         .route("/api/v1/auth/logout", post(auth::logout))
         .route("/api/v1/auth/me", get(auth::me))
+        .route("/api/v1/auth/sessions", get(auth::sessions))
+        .route(
+            "/api/v1/auth/sessions/{id}",
+            delete(auth::revoke_own_session),
+        )
         .route(
             "/api/v1/admin/users",
             get(users::list_users).post(users::create_user),
@@ -55,6 +60,15 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/backends/{id}/test",
             post(backends::test_connection),
+        )
+        .route(
+            "/api/v1/backends/{id}/playlists",
+            post(backends::create_upstream_playlist),
+        )
+        .route(
+            "/api/v1/backends/{id}/playlists/{playlist_id}/items",
+            post(backends::add_upstream_playlist_items)
+                .delete(backends::remove_upstream_playlist_items),
         )
         .route("/api/v1/catalog/search", get(catalog::search))
         .route("/api/v1/catalog/{kind}", get(catalog::library))
@@ -100,6 +114,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/downloads",
             get(library::downloads).put(library::put_download),
         )
+        .route("/api/v1/downloads/summary", get(library::download_summary))
         .route("/api/v1/media/{id}/stream", get(media::stream))
         .route("/api/v1/media/{id}/artwork", get(media::artwork))
         .route("/api/v1/events", get(events::events))
@@ -113,6 +128,7 @@ pub fn router(state: AppState) -> Router {
             get(admin::update_status).post(admin::run_update),
         )
         .route("/api/v1/admin/restart", post(admin::restart))
+        .route("/api/v1/admin/rollback", post(admin::run_rollback))
         .route("/api/v1/admin/backup", get(admin::backup))
         .route("/api/v1/admin/import/hmb", post(admin::import_hmb))
         .layer(TraceLayer::new_for_http())

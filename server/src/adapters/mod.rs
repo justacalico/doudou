@@ -77,6 +77,36 @@ pub trait BackendAdapter: Send + Sync {
         backend: &BackendRecord,
         artwork_url: &str,
     ) -> Result<StreamTarget, AdapterError>;
+
+    async fn create_playlist(
+        &self,
+        _http: &reqwest::Client,
+        _backend: &BackendRecord,
+        _name: &str,
+        _song_ids: &[String],
+    ) -> Result<String, AdapterError> {
+        Err(AdapterError::Unsupported)
+    }
+
+    async fn add_playlist_items(
+        &self,
+        _http: &reqwest::Client,
+        _backend: &BackendRecord,
+        _playlist_id: &str,
+        _song_ids: &[String],
+    ) -> Result<(), AdapterError> {
+        Err(AdapterError::Unsupported)
+    }
+
+    async fn remove_playlist_items(
+        &self,
+        _http: &reqwest::Client,
+        _backend: &BackendRecord,
+        _playlist_id: &str,
+        _song_ids: &[String],
+    ) -> Result<(), AdapterError> {
+        Err(AdapterError::Unsupported)
+    }
 }
 
 pub fn require_same_origin(backend: &BackendRecord, url: &str) -> Result<(), AdapterError> {

@@ -9,11 +9,29 @@ import '/models/artist.dart';
 import '/models/media_item_builder.dart';
 import '/models/playlist.dart';
 import '/models/server.dart';
+import '/services/backend/doudou_server_backend.dart';
+import '/services/doudou_api/models.dart';
 import '/ui/screens/Settings/settings_screen_controller.dart';
 import '/utils/helper.dart';
 import '/utils/server_storage.dart';
 
 enum LibraryKind { songs, playlists, albums, artists }
+
+Set<LibraryKind> libraryKindsForServerEvent(String eventName) {
+  switch (eventName) {
+    case 'favorites':
+      return {LibraryKind.songs};
+    case 'playlists':
+      return {LibraryKind.playlists};
+    case 'library':
+    case 'backends':
+    case 'server_settings':
+    case 'resync':
+      return LibraryKind.values.toSet();
+    default:
+      return {};
+  }
+}
 
 class LibrarySyncService extends GetxService {
   static const Duration _syncInterval = Duration(minutes: 30);
@@ -31,6 +49,9 @@ class LibrarySyncService extends GetxService {
   final lastErrorByKind = <LibraryKind, String>{}.obs;
 
   Timer? _timer;
+  Timer? _eventsReconnectTimer;
+  StreamSubscription<DoudouServerEvent>? _eventsSub;
+  bool _startingEventStream = false;
   final _syncInProgressByKind = <LibraryKind, bool>{};
   late final Worker _activeServerWorker;
 
@@ -43,15 +64,19 @@ class LibrarySyncService extends GetxService {
       (_) {
         _loadCurrentServerSyncMeta();
         maybeSyncIfStale();
+        restartDoudouEventStream();
       },
     );
     _loadCurrentServerSyncMeta();
     _startPeriodicSync();
+    restartDoudouEventStream();
   }
 
   @override
   void onClose() {
     _timer?.cancel();
+    _eventsReconnectTimer?.cancel();
+    unawaited(_eventsSub?.cancel());
     _activeServerWorker.dispose();
     super.onClose();
   }
@@ -63,6 +88,63 @@ class LibrarySyncService extends GetxService {
       lastSuccessMsByKind[kind] = null;
       lastErrorByKind[kind] = '';
       _syncInProgressByKind[kind] = false;
+    }
+  }
+
+  void restartDoudouEventStream() {
+    _eventsReconnectTimer?.cancel();
+    unawaited(_eventsSub?.cancel());
+    _eventsSub = null;
+    if (_startingEventStream) return;
+    final settings = Get.find<SettingsScreenController>();
+    final server = settings.activeServer;
+    if (server == null || server.type != ServerType.doudou) return;
+    final backend = settings.backendForServer(server);
+    if (backend is! DoudouServerBackend) return;
+    _startingEventStream = true;
+    unawaited(() async {
+      try {
+        final metaBox = await _openMetaBox(server.id);
+        final since = metaBox.get('doudouEventsSince');
+        final stream = backend.events(since: since is int ? since : 0);
+        _eventsSub = stream.listen(
+          (event) => unawaited(_handleDoudouEvent(server.id, event)),
+          onError: (Object e) {
+            printWarning(
+                '[RECOVERABLE][opId=librarySync.doudouEvents] Doudou event stream failed: $e');
+            _scheduleDoudouEventReconnect();
+          },
+          onDone: _scheduleDoudouEventReconnect,
+          cancelOnError: true,
+        );
+      } finally {
+        _startingEventStream = false;
+      }
+    }());
+  }
+
+  void _scheduleDoudouEventReconnect() {
+    if (Get.find<SettingsScreenController>().activeServer?.type !=
+        ServerType.doudou) {
+      return;
+    }
+    _eventsReconnectTimer?.cancel();
+    _eventsReconnectTimer = Timer(const Duration(seconds: 5), () {
+      restartDoudouEventStream();
+    });
+  }
+
+  Future<void> _handleDoudouEvent(int serverId, DoudouServerEvent event) async {
+    if (Get.find<SettingsScreenController>().activeServer?.id != serverId) {
+      return;
+    }
+    final revision = int.tryParse(event.id ?? '') ?? event.revision;
+    if (revision != null) {
+      final metaBox = await _openMetaBox(serverId);
+      await metaBox.put('doudouEventsSince', revision);
+    }
+    for (final kind in libraryKindsForServerEvent(event.name)) {
+      unawaited(syncKind(kind, force: true));
     }
   }
 
@@ -260,6 +342,38 @@ class LibrarySyncService extends GetxService {
         .map<Artist?>((item) => Artist.fromJson(item))
         .whereType<Artist>()
         .toList();
+  }
+
+  Future<void> cachePlaylistSongs(
+    int serverId,
+    String playlistId,
+    List<MediaItem> songs,
+  ) async {
+    final box = await _openCacheBox(
+      serverPlaylistSongsCacheBoxName(serverId, playlistId),
+    );
+    await _replaceBoxValues(
+      box,
+      songs.map(MediaItemBuilder.toJson).toList(),
+    );
+  }
+
+  Future<List<MediaItem>?> getCachedPlaylistSongs(
+    int serverId,
+    String playlistId,
+  ) async {
+    final boxName = serverPlaylistSongsCacheBoxName(serverId, playlistId);
+    if (!await Hive.boxExists(boxName)) return null;
+    final box = await _openCacheBox(boxName);
+    final songs = <MediaItem>[];
+    for (final item in box.values) {
+      if (item is! Map) continue;
+      final song = MediaItemBuilder.fromJson(Map<dynamic, dynamic>.from(item));
+      if (song.id.isNotEmpty || song.title.isNotEmpty) {
+        songs.add(song);
+      }
+    }
+    return songs;
   }
 
   Future<List<Playlist>> getCachedPlaylists(int serverId) async {

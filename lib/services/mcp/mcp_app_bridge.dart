@@ -1,4 +1,3 @@
-import '/services/server_sync_service.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
@@ -7,6 +6,7 @@ import '/models/media_item_builder.dart';
 import '/models/playlist.dart';
 import '/models/server.dart';
 import '/services/backend/music_backend.dart';
+import '/services/library_activity.dart';
 import '/ui/player/player_controller.dart';
 import '/ui/screens/Settings/settings_screen_controller.dart';
 import '/utils/server_storage.dart';
@@ -186,9 +186,8 @@ class GetxMcpAppBridge implements McpAppBridge {
 
   @override
   Future<void> setShuffle(bool enabled) async {
-    await _audio.setShuffleMode(enabled
-        ? AudioServiceShuffleMode.all
-        : AudioServiceShuffleMode.none);
+    await _audio.setShuffleMode(
+        enabled ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none);
     await _prefs.put('isShuffleModeEnabled', enabled);
     if (Get.isRegistered<PlayerController>()) {
       _player.isShuffleModeEnabled.value = enabled;
@@ -200,8 +199,7 @@ class GetxMcpAppBridge implements McpAppBridge {
     await _audio.setRepeatMode(mode == 'one'
         ? AudioServiceRepeatMode.one
         : AudioServiceRepeatMode.none);
-    await _audio
-        .customAction('toggleQueueLoopMode', {'enable': mode == 'all'});
+    await _audio.customAction('toggleQueueLoopMode', {'enable': mode == 'all'});
     await _prefs.put('isLoopModeEnabled', mode == 'one');
     await _prefs.put('queueLoopModeEnabled', mode == 'all');
     if (Get.isRegistered<PlayerController>()) {
@@ -266,15 +264,13 @@ class GetxMcpAppBridge implements McpAppBridge {
     final out = <String, Object?>{};
     raw.forEach((key, value) {
       if (value is List) {
-        out[key.toString()] =
-            value.take(limit).map(sanitizeMcpJson).toList();
+        out[key.toString()] = value.take(limit).map(sanitizeMcpJson).toList();
       }
     });
     return out;
   }
 
   Future<Box> _openBox(String name) async {
-    await pullLibraryBoxes({name});
     return Hive.isBoxOpen(name) ? Hive.box(name) : await Hive.openBox(name);
   }
 
@@ -288,41 +284,53 @@ class GetxMcpAppBridge implements McpAppBridge {
           playlistId: p.id,
           thumbnailUrl: Playlist.thumbPlaceholderUrl,
           isCloudPlaylist: false,
-          songCount:
-              (await _openBox(builtinPlaylistSongsBoxName(serverId, p.id)!))
-                  .length
-                  .toString(),
+          songCount: switch (p.id) {
+            'LIBFAV' => (await loadLibraryActivitySongs(
+                    LibraryActivityCollection.favorites))
+                .length
+                .toString(),
+            'LIBRP' => (await loadLibraryActivitySongs(
+                    LibraryActivityCollection.history))
+                .length
+                .toString(),
+            _ => (await _openBox(builtinPlaylistSongsBoxName(serverId, p.id)!))
+                .length
+                .toString(),
+          },
         ).toJson(),
     ];
     final playlists = await _backend.getLibraryPlaylists();
     return [
       ...builtin,
-      ...playlists.map((p) =>
-          Map<String, Object?>.from(sanitizeMcpJson(p.toJson()) as Map)),
+      ...playlists.map(
+          (p) => Map<String, Object?>.from(sanitizeMcpJson(p.toJson()) as Map)),
     ];
   }
 
   /// Songs of a built-in playlist read from its Hive box, or null when
   /// [playlistId] is not a built-in id.
-  Future<Map<String, Object?>?> _builtinPlaylistSongs(
-      String playlistId) async {
+  Future<Map<String, Object?>?> _builtinPlaylistSongs(String playlistId) async {
+    if (playlistId == 'LIBFAV' || playlistId == 'LIBRP') {
+      final collection = playlistId == 'LIBFAV'
+          ? LibraryActivityCollection.favorites
+          : LibraryActivityCollection.history;
+      final tracks = await loadLibraryActivitySongs(collection);
+      return {'playlistId': playlistId, 'tracks': tracks};
+    }
     final boxName = builtinPlaylistSongsBoxName(currentServerId(), playlistId);
     if (boxName == null) return null;
     final box = await _openBox(boxName);
-    var tracks = box.values.map(MediaItemBuilder.fromJson).toList();
-    // Recently played is stored oldest first; the app lists it newest first.
-    if (playlistId == 'LIBRP') tracks = tracks.reversed.toList();
+    final tracks = box.values.map(MediaItemBuilder.fromJson).toList();
     return {'playlistId': playlistId, 'tracks': tracks};
   }
 
   @override
   Future<Map<String, Object?>> getPlaylistOrAlbumSongs(
       {String? playlistId, String? albumId, int limit = 100}) async {
-    final raw = (playlistId == null
-            ? null
-            : await _builtinPlaylistSongs(playlistId)) ??
-        await _backend.getPlaylistOrAlbumSongs(
-            playlistId: playlistId, albumId: albumId, limit: limit);
+    final raw =
+        (playlistId == null ? null : await _builtinPlaylistSongs(playlistId)) ??
+            await _backend.getPlaylistOrAlbumSongs(
+                playlistId: playlistId, albumId: albumId, limit: limit);
     final sanitized = sanitizeMcpJson(raw);
     if (sanitized is! Map) return const {};
     final out = Map<String, Object?>.from(sanitized);

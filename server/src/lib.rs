@@ -4,6 +4,7 @@ pub mod auth;
 pub mod backend_store;
 pub mod config;
 pub mod db;
+pub mod discovery;
 pub mod error;
 pub mod events;
 pub mod hive_import;

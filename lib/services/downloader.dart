@@ -21,6 +21,8 @@ import '/models/media_item_builder.dart';
 import '/models/server.dart';
 import '../ui/screens/Library/library_controller.dart';
 import '/services/backend/backend_factory.dart';
+import '/services/backend/doudou_server_backend.dart';
+import '/services/download_storage.dart';
 import 'music_service.dart';
 import '../utils/server_storage.dart';
 //import '../models/thumbnail.dart' as th;
@@ -391,6 +393,78 @@ class Downloader extends GetxService {
       printERROR("$e");
     }
     return true;
+  }
+
+  Future<DownloadStorageReport> reconcileServerDownloads() async {
+    final settingsScreenController = Get.find<SettingsScreenController>();
+    final serverId = currentServerId();
+    final box = Hive.box(songDownloadsBoxName(serverId));
+    final entries = <dynamic, dynamic>{};
+    for (final key in box.keys) {
+      entries[key] = box.get(key);
+    }
+    final songs = entries.values.whereType<Map>().toList();
+    final report = inspectDownloadStorage(songs);
+    if (settingsScreenController.activeServer?.type != ServerType.doudou) {
+      return report;
+    }
+    final backend = settingsScreenController.currentBackend;
+    if (backend is! DoudouServerBackend) return report;
+    final deviceId = await backend.currentDeviceId();
+    final serverRecords = await backend.downloadRecords(deviceId: deviceId);
+    final states = <String, String>{};
+    for (final record in serverRecords) {
+      final media = record.media;
+      states['item:${media.backendItemId}'] = record.state;
+      states['backend:${media.backendId}:${media.backendItemId}'] =
+          record.state;
+      states['media:${media.id}'] = record.state;
+    }
+    for (final entry in entries.entries) {
+      final value = entry.value;
+      if (value is! Map) continue;
+      final path = downloadedSongPath(value);
+      final exists = path != null && File(path).existsSync();
+      final desired = exists ? 'complete' : 'missing';
+      final size = exists ? await File(path).length() : null;
+      final mediaId = value['doudouMediaId']?.toString();
+      final backendId = value['doudouBackendId']?.toString();
+      final itemId = entry.key.toString();
+      String? knownState;
+      if (mediaId != null) knownState = states['media:$mediaId'];
+      if (knownState == null && backendId != null) {
+        knownState = states['backend:$backendId:$itemId'];
+      }
+      if (knownState == null && mediaId == null && backendId == null) {
+        knownState = states['item:$itemId'];
+      }
+      if (knownState != desired) {
+        try {
+          await backend.reportDownload(
+            Map<String, dynamic>.from(value),
+            state: desired,
+            fileSize: size,
+          );
+        } catch (e, st) {
+          printWarning(
+              '[RECOVERABLE][opId=download.reconcileServerDownload] Failed for songId=${entry.key}: $e\n$st');
+        }
+      }
+    }
+    return report;
+  }
+
+  Future<int> cleanMissingDownloadRecords() async {
+    final box = Hive.box(songDownloadsBoxName(currentServerId()));
+    final entries = <dynamic, dynamic>{};
+    for (final key in box.keys) {
+      entries[key] = box.get(key);
+    }
+    final missing = missingDownloadKeys(entries);
+    for (final key in missing) {
+      await box.delete(key);
+    }
+    return missing.length;
   }
 
   @visibleForTesting

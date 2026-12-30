@@ -111,8 +111,12 @@ Database migrations run at startup.
 | `DOUDOU_UPDATE_MANIFEST_URL` | Optional JSON release manifest used for update checks |
 | `DOUDOU_UPDATE_COMMAND` | Optional deployment-specific safe update helper |
 | `DOUDOU_RESTART_COMMAND` | Optional deployment-specific safe restart helper |
+| `DOUDOU_ROLLBACK_COMMAND` | Optional deployment-specific rollback helper |
+| `DOUDOU_MIGRATION_BACKUP_COMMAND` | Optional command run before pending database migrations |
 
-Update and restart helpers are not configured by default. The server never requires access to the Docker socket. Packaging or service management for a deployment can provide a narrowly scoped helper and expose it through those variables.
+Update, restart, and rollback helpers are not configured by default. The server never requires access to the Docker socket. Packaging or service management for a deployment can provide narrowly scoped helpers and expose them through those variables. The server does not download replacement artifacts itself, so an update helper must verify a signature or pinned hash before installing anything.
+
+When a migration backup command is configured, the server runs it before applying pending or inconsistent migrations and refuses to migrate if the backup fails. PostgreSQL migrations run in transactions, so a failed migration does not partially apply its own statements. The deployment rollback helper should restore the pre-migration backup together with the previous server binary or image.
 
 ### First run and client access
 
@@ -121,6 +125,8 @@ In the app go to **Settings > Servers > Add server > Doudou server**, enter the 
 ### Backups and imports
 
 `GET /api/v1/admin/backup` exports server-owned state as JSON for administrators. Legacy `.hmb` backups can be imported with `POST /api/v1/admin/import/hmb`; the response reports imported, skipped, duplicate, and failed records. Downloaded media files stay on each device and are not uploaded during import.
+
+Download records are device-scoped. They let the server report download state and reconcile stale records, but they do not make a file downloaded on one device appear on another.
 
 ### Exposure and TLS
 

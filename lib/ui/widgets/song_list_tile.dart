@@ -78,7 +78,7 @@ class SongListTile extends StatelessWidget with RemoveSongFromPlaylistMixin {
               icon: Icons.playlist_add,
               //label: 'Add to playlist',
             ),
-            if (playlist != null && !playlist!.isCloudPlaylist)
+            if (playlist != null && playlist!.supportsItemRemoval)
               SlidableAction(
                 onPressed: (context) {
                   removeSongFromPlaylist(song, playlist!);

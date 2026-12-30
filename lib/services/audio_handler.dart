@@ -1,4 +1,3 @@
-import '/services/server_sync_service.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
@@ -35,6 +34,7 @@ import '/services/playback_diagnostics_service.dart';
 import '/services/playback_recovery.dart';
 import '/services/playback_transition_utils.dart';
 import '/services/background_task_guard.dart';
+import '/services/library_activity.dart';
 import '../utils/helper.dart';
 import '../utils/queue_shuffler.dart';
 import '../utils/server_storage.dart';

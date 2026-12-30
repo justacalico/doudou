@@ -28,6 +28,18 @@ impl Role {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub struct SessionEntry {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub device_name: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub expires_at: DateTime<Utc>,
+    pub last_seen_at: Option<DateTime<Utc>>,
+    pub last_ip: Option<String>,
+    pub current: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct User {
     pub id: Uuid,
     pub username: String,
@@ -217,6 +229,22 @@ pub struct ExternalMediaItemInput {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct UpstreamPlaylistInput {
+    pub name: String,
+    pub song_ids: Option<Vec<String>>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct UpstreamPlaylist {
+    pub id: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpstreamPlaylistItemsInput {
+    pub song_ids: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct CreatePlaylistRequest {
     pub title: String,
     pub description: Option<String>,
@@ -305,6 +333,15 @@ pub struct DownloadRecord {
     pub state: String,
     pub file_size: Option<i64>,
     pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DownloadSummary {
+    pub device_id: Option<String>,
+    pub total_records: i64,
+    pub complete_records: i64,
+    pub missing_records: i64,
+    pub total_bytes: i64,
 }
 
 #[derive(Debug, Serialize)]

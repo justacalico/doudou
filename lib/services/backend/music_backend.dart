@@ -11,6 +11,8 @@ abstract class MusicBackend {
   Future<List<Map<String, dynamic>>> getLibrarySongs();
   Future<List<Map<String, dynamic>>> getFavoriteSongs();
 
+  Future<List<Map<String, dynamic>>> getHistorySongs() async => [];
+
   Future<void> setSongFavorite(String songId, bool favorite);
 
   Future<dynamic> getHome({int limit = 4});
@@ -60,6 +62,10 @@ abstract class MusicBackend {
       null;
 
   Future<bool> addToPlaylist(String playlistId, List<String> songIds) async =>
+      false;
+
+  Future<bool> removeFromPlaylist(
+          String playlistId, List<String> songIds) async =>
       false;
 
   Future<void> reportHistory(Map<String, dynamic> track,

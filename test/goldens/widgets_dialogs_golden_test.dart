@@ -23,7 +23,6 @@ import 'package:doudou/ui/widgets/sleep_timer_bottom_sheet.dart';
 import 'package:doudou/ui/widgets/song_info_dialog.dart';
 import 'package:doudou/ui/widgets/songinfo_bottom_sheet.dart';
 import 'package:doudou/ui/widgets/sort_widget.dart';
-import 'package:doudou/ui/widgets/sync_server_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -95,16 +94,6 @@ void main() {
       size: const Size(700, 500),
     );
     await expectGolden(tester, 'mcp_server_dialog');
-  });
-
-  testWidgets('sync server dialog', (tester) async {
-    await pumpGolden(
-      tester,
-      const Center(child: SyncServerDialog()),
-      size: const Size(700, 600),
-      settle: false,
-    );
-    await expectGolden(tester, 'sync_server_dialog');
   });
 
   testWidgets('link piped dialog', (tester) async {

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class ApiMediaItem {
   ApiMediaItem({
     required this.id,
@@ -259,6 +261,104 @@ class ApiQueueState {
       );
 }
 
+class ApiSession {
+  ApiSession({
+    required this.id,
+    required this.userId,
+    this.deviceName,
+    required this.createdAt,
+    required this.expiresAt,
+    this.lastSeenAt,
+    this.lastIp,
+    required this.current,
+  });
+
+  final String id;
+  final String userId;
+  final String? deviceName;
+  final DateTime createdAt;
+  final DateTime expiresAt;
+  final DateTime? lastSeenAt;
+  final String? lastIp;
+  final bool current;
+
+  factory ApiSession.fromJson(Map<String, dynamic> json) => ApiSession(
+        id: json['id'] as String,
+        userId: json['user_id'] as String,
+        deviceName: json['device_name'] as String?,
+        createdAt: DateTime.parse(json['created_at'] as String),
+        expiresAt: DateTime.parse(json['expires_at'] as String),
+        lastSeenAt: json['last_seen_at'] == null
+            ? null
+            : DateTime.parse(json['last_seen_at'] as String),
+        lastIp: json['last_ip'] as String?,
+        current: json['current'] as bool? ?? false,
+      );
+}
+
+class ApiDownloadSummary {
+  ApiDownloadSummary({
+    this.deviceId,
+    required this.totalRecords,
+    required this.completeRecords,
+    required this.missingRecords,
+    required this.totalBytes,
+  });
+
+  final String? deviceId;
+  final int totalRecords;
+  final int completeRecords;
+  final int missingRecords;
+  final int totalBytes;
+
+  factory ApiDownloadSummary.fromJson(Map<String, dynamic> json) =>
+      ApiDownloadSummary(
+        deviceId: json['device_id'] as String?,
+        totalRecords: (json['total_records'] as num?)?.toInt() ?? 0,
+        completeRecords: (json['complete_records'] as num?)?.toInt() ?? 0,
+        missingRecords: (json['missing_records'] as num?)?.toInt() ?? 0,
+        totalBytes: (json['total_bytes'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class DoudouServerEvent {
+  DoudouServerEvent({
+    required this.name,
+    this.id,
+    this.data = const {},
+  });
+
+  final String name;
+  final String? id;
+  final Map<String, dynamic> data;
+
+  int? get revision => (data['revision'] as num?)?.toInt();
+}
+
+DoudouServerEvent? parseDoudouSseEvent(String block) {
+  String? name;
+  String? id;
+  final dataLines = <String>[];
+  for (final line in block.split('\n')) {
+    if (line.startsWith('event:')) {
+      name = line.substring(6).trim();
+    } else if (line.startsWith('id:')) {
+      id = line.substring(3).trim();
+    } else if (line.startsWith('data:')) {
+      dataLines.add(line.substring(5).trimLeft());
+    }
+  }
+  if (name == null || name.isEmpty) return null;
+  Map<String, dynamic> data = const {};
+  if (dataLines.isNotEmpty) {
+    try {
+      final decoded = jsonDecode(dataLines.join('\n'));
+      if (decoded is Map) data = decoded.cast<String, dynamic>();
+    } catch (_) {}
+  }
+  return DoudouServerEvent(name: name, id: id, data: data);
+}
+
 class ServerMeta {
   ServerMeta({
     required this.serverVersion,
@@ -268,6 +368,7 @@ class ServerMeta {
     required this.setupRequired,
     required this.securityWarnings,
     required this.updateCapable,
+    required this.rollbackAvailable,
     this.latestVersion,
     required this.updateAvailable,
   });
@@ -279,6 +380,7 @@ class ServerMeta {
   final bool setupRequired;
   final List<String> securityWarnings;
   final bool updateCapable;
+  final bool rollbackAvailable;
   final String? latestVersion;
   final bool updateAvailable;
 
@@ -296,6 +398,7 @@ class ServerMeta {
           .map((e) => e.toString())
           .toList(),
       updateCapable: update['capable'] as bool? ?? false,
+      rollbackAvailable: update['rollback_available'] as bool? ?? false,
       latestVersion: update['latest_version'] as String?,
       updateAvailable: update['update_available'] as bool? ?? false,
     );

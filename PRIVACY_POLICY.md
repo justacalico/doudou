@@ -42,11 +42,11 @@ On startup, the app requests `https://gitlab.com/api/v4/projects/Openlyst%2Fdoud
 
 You can turn this off under Settings > App info ("Check for updates on startup"), and F-Droid builds skip it entirely.
 
-## Doudou Server (Device Sync)
+## Doudou Server
 
-Optionally, you can run your own Doudou server (`doudou -server`) and connect the app to it. When you do, the server holds your library data: favourites, playlists, recently played, search history, blacklisted playlists and session state. The app treats the server as the source of truth and pushes your local writes to it.
+Optionally, you can run your own `doudou-server` service and connect the app to it. When you do, the server holds your account, favorites, playlists, playback history, playback progress, queue state, download records, and server-side backend definitions. The app treats the server as the source of truth for synchronized library state. Downloaded media files stay on each device.
 
-That server is yours, or run by whoever hosts it for you. The Doudou project doesn't run it and can't see its contents. Protect it with a password and prefer HTTPS, since your library data and login travel over that connection.
+That server is yours, or run by whoever hosts it for you. The Doudou project doesn't run it and can't see its contents. Use strong account passwords and prefer HTTPS, since your library data and credentials travel over that connection.
 
 ## YouTube and Google
 

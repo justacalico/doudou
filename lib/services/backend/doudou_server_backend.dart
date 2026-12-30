@@ -12,6 +12,8 @@ import '../doudou_api/doudou_api_client.dart';
 import '../doudou_api/models.dart';
 import '../doudou_api/token_store.dart';
 import 'backend_capabilities.dart';
+import 'doudou_youtube_catalog.dart';
+import 'youtube_music_backend.dart';
 import 'music_backend.dart';
 
 class DoudouServerBackend extends MusicBackend {
@@ -28,6 +30,9 @@ class DoudouServerBackend extends MusicBackend {
   final _mediaByBackendItemId = <String, ApiMediaItem>{};
   final _mediaByServerId = <String, ApiMediaItem>{};
   Future<void>? _sessionTail;
+  YouTubeMusicBackend? _clientDirectYouTube;
+  String? _clientDirectYouTubeBackendId;
+  bool _checkedClientDirectYouTube = false;
 
   static final _uuidPattern = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
@@ -129,7 +134,7 @@ class DoudouServerBackend extends MusicBackend {
       'duration': duration,
       'url': streamUrl,
       'length': duration == null ? null : '${duration ~/ 60}:${duration % 60}',
-      'backendType': 'doudou',
+      'backendType': media.metadata['backendType']?.toString() ?? 'doudou',
       'serverId': server.id,
       'doudouMediaId': media.id,
       'doudouBackendId': media.backendId,
@@ -177,6 +182,7 @@ class DoudouServerBackend extends MusicBackend {
         description: playlist.description ?? 'Playlist',
         songCount: playlist.itemCount.toString(),
         isCloudPlaylist: true,
+        isMutable: true,
       );
 
   ApiMediaItem? _mediaFromTrackExtras(Map<String, dynamic>? extras) {
@@ -190,7 +196,7 @@ class DoudouServerBackend extends MusicBackend {
       return _mediaByBackendItemId[backendItemId];
     }
     final backendId = extras?['doudouBackendId']?.toString();
-    if (serverId == null || backendItemId == null || backendId == null) {
+    if (backendItemId == null || backendId == null) {
       return null;
     }
     final artists = (extras?['artists'] as List? ?? const [])
@@ -204,7 +210,7 @@ class DoudouServerBackend extends MusicBackend {
         ? (thumbnails.first as Map)['url']?.toString()
         : null;
     final restored = ApiMediaItem(
-      id: serverId,
+      id: serverId ?? '',
       backendId: backendId,
       backendItemId: backendItemId,
       kind: 'song',
@@ -215,6 +221,10 @@ class DoudouServerBackend extends MusicBackend {
       durationSeconds: (extras?['duration'] as num?)?.toInt(),
       artworkUrl: artworkUrl,
       streamUrl: extras?['url']?.toString() ?? '',
+      metadata: {
+        if (extras?['backendType'] != null)
+          'backendType': extras!['backendType'],
+      },
     );
     _remember(restored);
     return restored;
@@ -231,10 +241,89 @@ class DoudouServerBackend extends MusicBackend {
     return id;
   }
 
+  Stream<DoudouServerEvent> events({int since = 0}) async* {
+    await _ensureSession();
+    yield* client.events(since: since);
+  }
+
+  Future<ApiUser> currentUser() => _call(client.me);
+
+  Future<List<ApiSession>> sessions() => _call(client.sessions);
+
+  Future<void> revokeSession(String id) =>
+      _call(() => client.revokeSession(id));
+
+  Future<void> runServerUpdate() => _call(client.runServerUpdate);
+
+  Future<void> runServerRollback() => _call(client.runServerRollback);
+
+  Future<List<ApiDownloadRecord>> downloadRecords({String? deviceId}) =>
+      _call(() => client.downloads(deviceId: deviceId));
+
+  Future<ApiDownloadSummary> downloadSummary({String? deviceId}) =>
+      _call(() => client.downloadSummary(deviceId: deviceId));
+
+  Future<String> currentDeviceId() => _deviceId();
+
   Future<ServerMeta> serverMeta() => client.meta();
 
+  void _rememberYouTubeCatalog(dynamic response, String backendId) {
+    annotateYouTubeCatalog(response, backendId);
+    for (final song in youtubeCatalogSongMaps(response)) {
+      final artists = (song['artists'] as List? ?? const [])
+          .whereType<Map>()
+          .map((artist) => artist['name']?.toString() ?? '')
+          .where((name) => name.isNotEmpty)
+          .toList();
+      final album = song['album'];
+      final thumbnails = song['thumbnails'] as List? ?? const [];
+      final artworkUrl = thumbnails.isNotEmpty && thumbnails.first is Map
+          ? (thumbnails.first as Map)['url']?.toString()
+          : null;
+      _remember(ApiMediaItem(
+        id: '',
+        backendId: backendId,
+        backendItemId: song['videoId'].toString(),
+        kind: 'song',
+        title: song['title']?.toString() ?? 'Unknown',
+        artists: artists,
+        album: album is Map ? album['name']?.toString() : null,
+        albumId: album is Map ? album['id']?.toString() : null,
+        durationSeconds: (song['duration'] as num?)?.toInt(),
+        artworkUrl: artworkUrl,
+        streamUrl: '',
+        metadata: const {'backendType': 'youtubeMusic'},
+      ));
+    }
+  }
+
+  Future<(YouTubeMusicBackend, String)?> _clientDirectYouTubeCatalog() async {
+    if (_checkedClientDirectYouTube) {
+      final backend = _clientDirectYouTube;
+      final backendId = _clientDirectYouTubeBackendId;
+      return backend == null || backendId == null ? null : (backend, backendId);
+    }
+    _checkedClientDirectYouTube = true;
+    try {
+      final backends = await _call(client.backends);
+      for (final backend in backends) {
+        if (backend.kind == 'youtube_music' &&
+            backend.enabled &&
+            backend.capabilities.contains('catalog.client_direct')) {
+          _clientDirectYouTube = YouTubeMusicBackend();
+          _clientDirectYouTubeBackendId = backend.id;
+          return (_clientDirectYouTube!, backend.id);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   @override
-  BackendCapabilities get capabilities => BackendCapabilities.doudou;
+  BackendCapabilities get capabilities =>
+      !_checkedClientDirectYouTube || _clientDirectYouTube != null
+          ? BackendCapabilities.youtubeMusic
+          : BackendCapabilities.doudou;
 
   @override
   Future<List<Artist>> getLibraryArtists() async {
@@ -263,6 +352,14 @@ class DoudouServerBackend extends MusicBackend {
   }
 
   @override
+  Future<List<Map<String, dynamic>>> getHistorySongs() async {
+    final page = await _call(() => client.history(limit: 50));
+    final media = page.items.map((entry) => entry.media).toList();
+    _rememberAll(media);
+    return media.map(_track).toList();
+  }
+
+  @override
   Future<void> setSongFavorite(String songId, bool favorite) async {
     final media = _mediaFor(songId);
     if (media == null) return;
@@ -274,12 +371,28 @@ class DoudouServerBackend extends MusicBackend {
   }
 
   @override
-  Future<dynamic> getHome({int limit = 4}) async => [];
+  Future<dynamic> getHome({int limit = 4}) async {
+    final direct = await _clientDirectYouTubeCatalog();
+    if (direct != null) {
+      final response = await direct.$1.getHome(limit: limit);
+      _rememberYouTubeCatalog(response, direct.$2);
+      return response;
+    }
+    return [];
+  }
 
   @override
   Future<List<Map<String, dynamic>>> getCharts(String category,
-          {String? countryCode}) async =>
-      [];
+      {String? countryCode}) async {
+    final direct = await _clientDirectYouTubeCatalog();
+    if (direct != null) {
+      final response =
+          await direct.$1.getCharts(category, countryCode: countryCode);
+      _rememberYouTubeCatalog(response, direct.$2);
+      return response;
+    }
+    return [];
+  }
 
   @override
   Future<Map<String, dynamic>> search(
@@ -290,6 +403,17 @@ class DoudouServerBackend extends MusicBackend {
     bool ignoreSpelling = false,
     dynamic filterParams,
   }) async {
+    final direct = await _clientDirectYouTubeCatalog();
+    if (direct != null) {
+      final response = await direct.$1.search(query,
+          filter: filter,
+          scope: scope,
+          limit: limit,
+          ignoreSpelling: ignoreSpelling,
+          filterParams: filterParams);
+      _rememberYouTubeCatalog(response, direct.$2);
+      return response;
+    }
     final result = await _call(() => client.search(query, limit: limit));
     final songs = result['songs']!.items.map(_track).toList();
     final albums = result['albums']!.items.map((item) {
@@ -323,6 +447,21 @@ class DoudouServerBackend extends MusicBackend {
     bool related = false,
     int suggestionsLimit = 0,
   }) async {
+    final requestedId =
+        playlistId?.isNotEmpty == true ? playlistId! : albumId ?? '';
+    if (requestedId.isNotEmpty && !looksLikeUuid(requestedId)) {
+      final direct = await _clientDirectYouTubeCatalog();
+      if (direct != null) {
+        final response = await direct.$1.getPlaylistOrAlbumSongs(
+            playlistId: playlistId,
+            albumId: albumId,
+            limit: limit,
+            related: related,
+            suggestionsLimit: suggestionsLimit);
+        _rememberYouTubeCatalog(response, direct.$2);
+        return response;
+      }
+    }
     if (playlistId != null && playlistId.isNotEmpty) {
       final page =
           await _call(() => client.playlistItems(playlistId, limit: limit));
@@ -344,9 +483,13 @@ class DoudouServerBackend extends MusicBackend {
   }
 
   @override
-  Future<dynamic> getContentRelatedToSong(
-          String videoId, String hlCode) async =>
-      [];
+  Future<dynamic> getContentRelatedToSong(String videoId, String hlCode) async {
+    final direct = await _clientDirectYouTubeCatalog();
+    if (direct == null) return [];
+    final response = await direct.$1.getContentRelatedToSong(videoId, hlCode);
+    _rememberYouTubeCatalog(response, direct.$2);
+    return response;
+  }
 
   @override
   Future<String?> getStreamUrl(String mediaItemId) async {
@@ -427,6 +570,19 @@ class DoudouServerBackend extends MusicBackend {
       added = true;
     }
     return added;
+  }
+
+  @override
+  Future<bool> removeFromPlaylist(
+      String playlistId, List<String> songIds) async {
+    var removed = false;
+    for (final songId in songIds) {
+      final media = _mediaFor(songId);
+      if (media == null) continue;
+      await _call(() => client.removePlaylistItem(playlistId, media.id));
+      removed = true;
+    }
+    return removed;
   }
 
   @override

@@ -16,10 +16,6 @@ class FlutterWindow : public Win32Window {
   explicit FlutterWindow(const flutter::DartProject& project);
   virtual ~FlutterWindow();
 
-  // Keeps the window invisible after creation. Used by -server mode, which
-  // still needs a hosted engine but must never show a window.
-  void SetStartHidden(bool hidden) { start_hidden_ = hidden; }
-
  protected:
   // Win32Window:
   bool OnCreate() override;
@@ -30,9 +26,6 @@ class FlutterWindow : public Win32Window {
  private:
   // The project to run.
   flutter::DartProject project_;
-
-  // When true the window is created but never shown.
-  bool start_hidden_ = false;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;

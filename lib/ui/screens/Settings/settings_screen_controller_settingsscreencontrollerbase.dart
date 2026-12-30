@@ -53,14 +53,8 @@ mixin _SettingsScreenControllerBase on GetxController {
   String get currentVersion =>
       _currentVersion.value.isEmpty ? '0.0.0' : _currentVersion.value;
 
-  /// Local servers plus the ones the connected sync server hands out.
-  /// Anything that picks or resolves a backend reads from here; only the
-  /// local half is ever written to AppPrefs.
-  List<SettingsServer> get allServers => [
-        ...servers,
-        if (Get.isRegistered<ServerSyncService>())
-          ...Get.find<ServerSyncService>().remoteServers,
-      ];
+  /// Anything that picks or resolves a backend reads from here.
+  List<SettingsServer> get allServers => servers;
 
   SettingsServer? get activeServer {
     final id = activeServerId.value;
@@ -192,7 +186,6 @@ mixin _SettingsScreenControllerBase on GetxController {
   void removeServer(int id);
   void setActiveServer(int id);
   void ensureActiveServerValid();
-  void onRemoteServersChanged();
   String _serverTypeLabel(ServerType type);
   void invalidateBackendCache();
   void setAppLanguage(String? val);

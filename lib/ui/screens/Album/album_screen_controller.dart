@@ -30,7 +30,6 @@ class AlbumScreenController extends PlaylistAlbumScreenControllerBase
   Animation<double> get scaleAnimation => _scaleAnimation;
   Animation<double> get heightAnimation => _heightAnimation;
 
-
   @override
   void onInit() {
     super.onInit();
@@ -39,7 +38,8 @@ class AlbumScreenController extends PlaylistAlbumScreenControllerBase
       duration: const Duration(milliseconds: 400),
     );
 
-    _scaleAnimation = Tween<double>(begin: 0, end: 1.0).animate(animationController);
+    _scaleAnimation =
+        Tween<double>(begin: 0, end: 1.0).animate(animationController);
 
     _heightAnimation = Tween<double>(begin: 10.0, end: 90.0).animate(
         CurvedAnimation(
@@ -65,8 +65,8 @@ class AlbumScreenController extends PlaylistAlbumScreenControllerBase
       // Check if the album is offline (only for YouTube Music)
       if (isYouTube && !await checkIfAddedToLibrary(albumId)) {
         // Fetch album details online from YouTube Music
-        final content = await musicServices.getPlaylistOrAlbumSongs(
-            albumId: albumId);
+        final content =
+            await musicServices.getPlaylistOrAlbumSongs(albumId: albumId);
         content['browseId'] = albumId;
         album.value = Album.fromJson(content);
         animationController.forward();
@@ -115,8 +115,7 @@ class AlbumScreenController extends PlaylistAlbumScreenControllerBase
       return false;
     }
 
-    final box =
-        await Hive.openBox(libraryAlbumsBoxName(currentServerId()));
+    final box = await Hive.openBox(libraryAlbumsBoxName(currentServerId()));
     isAddedToLibrary.value = box.containsKey(id);
     if (isAddedToLibrary.value) album.value = Album.fromJson(box.get(id));
     box.close();
@@ -132,8 +131,7 @@ class AlbumScreenController extends PlaylistAlbumScreenControllerBase
     }
 
     try {
-      final box =
-          await Hive.openBox(libraryAlbumsBoxName(currentServerId()));
+      final box = await Hive.openBox(libraryAlbumsBoxName(currentServerId()));
       final id = content.browseId;
       if (add) {
         box.put(id, content.toJson());
@@ -177,7 +175,8 @@ class AlbumScreenController extends PlaylistAlbumScreenControllerBase
   Future<void> deleteMultipleSongs(List<MediaItem> songs) async {}
 
   @override
-  void fetchPlaylistDetails(Playlist? playlist_, String playlistId) {}
+  Future<void> fetchPlaylistDetails(
+      Playlist? playlist_, String playlistId) async {}
 
   @override
   void syncPlaylistSongs() {}

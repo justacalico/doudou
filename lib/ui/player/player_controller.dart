@@ -1,4 +1,3 @@
-import '/services/server_sync_service.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -24,6 +23,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../services/windows_audio_service.dart';
 import '../../services/audio_handler.dart';
 import '/services/discord_rpc_service.dart';
+import '/services/library_activity.dart';
 import '/services/playback_diagnostics_service.dart';
 import '../../utils/helper.dart';
 import '../../utils/server_storage.dart';
@@ -56,9 +56,19 @@ class SyncedLyricLine {
 }
 
 class PlayerController extends GetxController
-    with GetSingleTickerProviderStateMixin, _PlayerControllerBase, _PlayerFavMixin, _PlayerLyricsMixin, _PlayerMiscMixin, _PlayerPlaybackMixin, _PlayerQueueMixin, _PlayerRadioMixin, _PlayerSupermixMixin, _PlayerSleepMixin, _PlayerStateMixin, _PlayerVolumeMixin
-    implements PlayerStateProvider {
-}
-
+    with
+        GetSingleTickerProviderStateMixin,
+        _PlayerControllerBase,
+        _PlayerFavMixin,
+        _PlayerLyricsMixin,
+        _PlayerMiscMixin,
+        _PlayerPlaybackMixin,
+        _PlayerQueueMixin,
+        _PlayerRadioMixin,
+        _PlayerSupermixMixin,
+        _PlayerSleepMixin,
+        _PlayerStateMixin,
+        _PlayerVolumeMixin
+    implements PlayerStateProvider {}
 
 enum PlayButtonState { paused, playing, loading }

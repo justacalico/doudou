@@ -65,6 +65,7 @@ void main() {
       setupRequired: false,
       securityWarnings: const ['plain_http_public_url'],
       updateCapable: true,
+      rollbackAvailable: true,
       latestVersion: '0.0.2',
       updateAvailable: true,
     );
@@ -101,6 +102,7 @@ void main() {
       setupRequired: false,
       securityWarnings: const [],
       updateCapable: false,
+      rollbackAvailable: false,
       updateAvailable: false,
     );
     final settings = _MetaSettings(_MetaBackend(doudou, meta));

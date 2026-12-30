@@ -1,7 +1,4 @@
 /// Pure naming helpers for the per-server Hive boxes.
-///
-/// These live in their own file (no Flutter imports) so both the app and the
-/// standalone sync server can derive the same box names.
 library;
 
 String libFavBoxName(int serverId) =>

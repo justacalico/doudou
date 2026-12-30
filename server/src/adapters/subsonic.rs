@@ -198,6 +198,7 @@ impl BackendAdapter for SubsonicAdapter {
             "catalog.browse".into(),
             "media.proxy".into(),
             "artwork.proxy".into(),
+            "playlists.mutation".into(),
         ]
     }
 
@@ -338,6 +339,80 @@ impl BackendAdapter for SubsonicAdapter {
         })
     }
 
+    async fn create_playlist(
+        &self,
+        http: &reqwest::Client,
+        backend: &BackendRecord,
+        name: &str,
+        song_ids: &[String],
+    ) -> Result<String, AdapterError> {
+        let mut params = vec![("name", name.to_string())];
+        params.extend(song_ids.iter().map(|id| ("songId", id.clone())));
+        let response = subsonic_get(http, backend, "createPlaylist", &params).await?;
+        response
+            .get("playlist")
+            .and_then(|playlist| playlist.get("id"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .ok_or(AdapterError::InvalidResponse)
+    }
+
+    async fn add_playlist_items(
+        &self,
+        http: &reqwest::Client,
+        backend: &BackendRecord,
+        playlist_id: &str,
+        song_ids: &[String],
+    ) -> Result<(), AdapterError> {
+        let mut params = vec![("playlistId", playlist_id.to_string())];
+        params.extend(song_ids.iter().map(|id| ("songIdToAdd", id.clone())));
+        subsonic_get(http, backend, "updatePlaylist", &params).await?;
+        Ok(())
+    }
+
+    async fn remove_playlist_items(
+        &self,
+        http: &reqwest::Client,
+        backend: &BackendRecord,
+        playlist_id: &str,
+        song_ids: &[String],
+    ) -> Result<(), AdapterError> {
+        let response = subsonic_get(
+            http,
+            backend,
+            "getPlaylist",
+            &[("id", playlist_id.to_string())],
+        )
+        .await?;
+        let entries = value_array(
+            response
+                .get("playlist")
+                .and_then(|playlist| playlist.get("entry")),
+        );
+        let mut indexes = Vec::new();
+        for song_id in song_ids {
+            let index = entries.iter().position(|entry| {
+                entry.get("id").and_then(Value::as_str) == Some(song_id.as_str())
+            });
+            let Some(index) = index else {
+                return Err(AdapterError::Message(format!(
+                    "song {song_id} is not in playlist {playlist_id}"
+                )));
+            };
+            indexes.push(index);
+        }
+        indexes.sort_unstable_by(|a, b| b.cmp(a));
+        indexes.dedup();
+        let mut params = vec![("playlistId", playlist_id.to_string())];
+        params.extend(
+            indexes
+                .iter()
+                .map(|index| ("songIndexToRemove", index.to_string())),
+        );
+        subsonic_get(http, backend, "updatePlaylist", &params).await?;
+        Ok(())
+    }
+
     async fn artwork_target(
         &self,
         _http: &reqwest::Client,
@@ -388,6 +463,114 @@ mod tests {
         assert_eq!(mapped.artwork_url.as_deref(), Some("subsonic-cover:c1"));
         assert!(!mapped.artwork_url.unwrap().contains("pw"));
     }
+    #[tokio::test]
+    async fn playlist_mutations_use_subsonic_api() {
+        use axum::extract::RawQuery;
+        use std::sync::{Arc, Mutex};
+
+        let calls = Arc::new(Mutex::new(Vec::<String>::new()));
+        let create_calls = calls.clone();
+        let update_calls = calls.clone();
+        let get_calls = calls.clone();
+        let app = axum::Router::new()
+            .route(
+                "/rest/createPlaylist.view",
+                axum::routing::get(move |RawQuery(query): RawQuery| {
+                    let seen = create_calls.clone();
+                    async move {
+                        seen.lock().unwrap().push(query.unwrap_or_default());
+                        axum::Json(serde_json::json!({
+                            "subsonic-response": {
+                                "status": "ok",
+                                "playlist": {"id": "pl-1"}
+                            }
+                        }))
+                    }
+                }),
+            )
+            .route(
+                "/rest/getPlaylist.view",
+                axum::routing::get(move |RawQuery(query): RawQuery| {
+                    let seen = get_calls.clone();
+                    async move {
+                        seen.lock().unwrap().push(query.unwrap_or_default());
+                        axum::Json(serde_json::json!({
+                            "subsonic-response": {
+                                "status": "ok",
+                                "playlist": {
+                                    "id": "pl-1",
+                                    "entry": [
+                                        {"id": "s1"},
+                                        {"id": "s2"},
+                                        {"id": "s3"}
+                                    ]
+                                }
+                            }
+                        }))
+                    }
+                }),
+            )
+            .route(
+                "/rest/updatePlaylist.view",
+                axum::routing::get(move |RawQuery(query): RawQuery| {
+                    let seen = update_calls.clone();
+                    async move {
+                        seen.lock().unwrap().push(query.unwrap_or_default());
+                        axum::Json(serde_json::json!({
+                            "subsonic-response": {"status": "ok"}
+                        }))
+                    }
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        let backend = BackendRecord {
+            backend: crate::models::Backend {
+                id: uuid::Uuid::new_v4(),
+                name: "test".into(),
+                kind: crate::models::BackendKind::Subsonic,
+                base_url: format!("http://{addr}"),
+                username: Some("music".into()),
+                enabled: true,
+                capabilities: vec![],
+                created_at: chrono::Utc::now(),
+                updated_at: chrono::Utc::now(),
+            },
+            secret: Some("secret".into()),
+        };
+        let http = reqwest::Client::new();
+        let playlist_id = SubsonicAdapter
+            .create_playlist(
+                &http,
+                &backend,
+                "Road trip",
+                &["s1".to_string(), "s2".to_string()],
+            )
+            .await
+            .unwrap();
+        assert_eq!(playlist_id, "pl-1");
+        SubsonicAdapter
+            .add_playlist_items(&http, &backend, "pl-1", &["s3".to_string()])
+            .await
+            .unwrap();
+        SubsonicAdapter
+            .remove_playlist_items(&http, &backend, "pl-1", &["s2".to_string()])
+            .await
+            .unwrap();
+        let calls = calls.lock().unwrap();
+        assert!(calls[0].contains("name=Road%20trip"));
+        assert!(calls[0].contains("songId=s1"));
+        assert!(calls[0].contains("songId=s2"));
+        assert!(calls[1].contains("playlistId=pl-1"));
+        assert!(calls[1].contains("songIdToAdd=s3"));
+        assert!(calls[2].contains("id=pl-1"));
+        assert!(calls[3].contains("songIndexToRemove=1"));
+        assert!(!calls[0].contains("secret"));
+    }
+
     #[tokio::test]
     async fn artwork_target_builds_valid_upstream_url() {
         let backend = BackendRecord {

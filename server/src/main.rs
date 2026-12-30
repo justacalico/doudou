@@ -10,8 +10,20 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
     let config = Config::from_env()?;
-    let pool = doudou_server::db::connect(&config.database_url).await?;
+    let pool = doudou_server::db::connect_with_options(
+        &config.database_url,
+        config.migration_backup_command.as_deref(),
+    )
+    .await?;
     let state = doudou_server::state::AppState::new(pool, config.clone());
+    if config.discovery_enabled {
+        let discovery_state = state.clone();
+        tokio::spawn(async move {
+            if let Err(err) = doudou_server::discovery::serve(discovery_state).await {
+                tracing::warn!(error = %err, "LAN discovery responder stopped");
+            }
+        });
+    }
     let app = doudou_server::routes::router(state);
     tracing::info!(addr = %config.listen_addr, "doudou server listening");
     let listener = tokio::net::TcpListener::bind(config.listen_addr).await?;

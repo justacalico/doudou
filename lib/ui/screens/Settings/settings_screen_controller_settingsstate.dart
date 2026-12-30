@@ -241,9 +241,6 @@ mixin _SettingsStateMixin on _SettingsScreenControllerBase {
   void _onActiveServerChanged() {
     invalidateBackendCache();
     _refreshDoudouServerMeta();
-    if (Get.isRegistered<ServerSyncService>()) {
-      unawaited(Get.find<ServerSyncService>().syncNow());
-    }
     if (Get.isRegistered<PlayerController>()) {
       final player = Get.find<PlayerController>();
       player.clearQueue();

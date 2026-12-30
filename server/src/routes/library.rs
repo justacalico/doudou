@@ -2,6 +2,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
+use sqlx::Row;
 use uuid::Uuid;
 
 use crate::auth::AuthUser;
@@ -9,9 +10,9 @@ use crate::error::{ApiError, ApiResult};
 use crate::events::record_event;
 use crate::library_store;
 use crate::models::{
-    CreatePlaylistRequest, DownloadInput, DownloadRecord, FavoriteInput, HistoryEntry,
-    HistoryInput, MediaItem, Page, Playlist, PlaylistItemInput, ProgressEntry, ProgressInput,
-    QueueInput, QueueState,
+    CreatePlaylistRequest, DownloadInput, DownloadRecord, DownloadSummary, FavoriteInput,
+    HistoryEntry, HistoryInput, MediaItem, Page, Playlist, PlaylistItemInput, ProgressEntry,
+    ProgressInput, QueueInput, QueueState,
 };
 use crate::state::AppState;
 
@@ -321,4 +322,34 @@ pub async fn downloads(
     Ok(Json(
         library_store::downloads(&state, auth.user.id, query.device_id.as_deref()).await?,
     ))
+}
+
+pub async fn download_summary(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Query(query): Query<DownloadQuery>,
+) -> ApiResult<Json<DownloadSummary>> {
+    let row = if let Some(device_id) = query.device_id.as_deref() {
+        sqlx::query(
+            "select count(*)::bigint as total_records, count(*) filter (where state = 'complete')::bigint as complete_records, count(*) filter (where state = 'missing')::bigint as missing_records, coalesce(sum(file_size), 0)::bigint as total_bytes from download_records where user_id = $1 and device_id = $2",
+        )
+        .bind(auth.user.id)
+        .bind(device_id)
+        .fetch_one(&state.pool)
+        .await?
+    } else {
+        sqlx::query(
+            "select count(*)::bigint as total_records, count(*) filter (where state = 'complete')::bigint as complete_records, count(*) filter (where state = 'missing')::bigint as missing_records, coalesce(sum(file_size), 0)::bigint as total_bytes from download_records where user_id = $1",
+        )
+        .bind(auth.user.id)
+        .fetch_one(&state.pool)
+        .await?
+    };
+    Ok(Json(DownloadSummary {
+        device_id: query.device_id,
+        total_records: row.try_get("total_records").map_err(ApiError::from)?,
+        complete_records: row.try_get("complete_records").map_err(ApiError::from)?,
+        missing_records: row.try_get("missing_records").map_err(ApiError::from)?,
+        total_bytes: row.try_get("total_bytes").map_err(ApiError::from)?,
+    }))
 }

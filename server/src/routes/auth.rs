@@ -4,6 +4,7 @@ use axum::extract::ConnectInfo;
 use axum::http::StatusCode;
 use axum::Json;
 use sqlx::Row;
+use uuid::Uuid;
 
 use crate::audit::audit;
 use crate::auth::{
@@ -12,7 +13,7 @@ use crate::auth::{
     verify_password, AuthUser,
 };
 use crate::error::{ApiError, ApiResult};
-use crate::models::{LoginRequest, LoginResponse, SetupRequest, SetupStatus, User};
+use crate::models::{LoginRequest, LoginResponse, SessionEntry, SetupRequest, SetupStatus, User};
 use crate::state::AppState;
 
 pub async fn setup_status(
@@ -124,4 +125,57 @@ pub async fn logout(
 
 pub async fn me(auth: AuthUser) -> Json<User> {
     Json(auth.user)
+}
+
+pub async fn sessions(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    auth: AuthUser,
+) -> ApiResult<Json<Vec<SessionEntry>>> {
+    let rows = sqlx::query(
+        "select id, user_id, device_name, created_at, expires_at, last_seen_at, host(last_ip) as last_ip from sessions where user_id = $1 and revoked_at is null and expires_at > now() order by created_at desc",
+    )
+    .bind(auth.user.id)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut out = Vec::new();
+    for row in rows {
+        let id: Uuid = row.try_get("id").map_err(ApiError::from)?;
+        out.push(SessionEntry {
+            id,
+            user_id: row.try_get("user_id").map_err(ApiError::from)?,
+            device_name: row.try_get("device_name").map_err(ApiError::from)?,
+            created_at: row.try_get("created_at").map_err(ApiError::from)?,
+            expires_at: row.try_get("expires_at").map_err(ApiError::from)?,
+            last_seen_at: row.try_get("last_seen_at").map_err(ApiError::from)?,
+            last_ip: row.try_get("last_ip").map_err(ApiError::from)?,
+            current: id == auth.session_id,
+        });
+    }
+    Ok(Json(out))
+}
+
+pub async fn revoke_own_session(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    auth: AuthUser,
+    axum::extract::Path(id): axum::extract::Path<Uuid>,
+) -> ApiResult<StatusCode> {
+    let result = sqlx::query(
+        "update sessions set revoked_at = now() where id = $1 and user_id = $2 and revoked_at is null",
+    )
+    .bind(id)
+    .bind(auth.user.id)
+    .execute(&state.pool)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(ApiError::not_found("Session"));
+    }
+    audit(
+        &state,
+        Some(auth.user.id),
+        "sessions.revoke",
+        Some(&id.to_string()),
+        serde_json::json!({"current": id == auth.session_id}),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }

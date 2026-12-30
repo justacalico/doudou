@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import 'models.dart';
@@ -146,6 +149,101 @@ class DoudouApiClient {
     final result = LoginResult.fromJson(data);
     token = result.token;
     return result;
+  }
+
+  Future<List<ApiSession>> sessions() async =>
+      _list(await _request('GET', '/api/v1/auth/sessions'))
+          .map(ApiSession.fromJson)
+          .toList();
+
+  Future<void> revokeSession(String id) async {
+    await _request('DELETE', '/api/v1/auth/sessions/$id');
+  }
+
+  Future<ApiDownloadSummary> downloadSummary({String? deviceId}) async =>
+      ApiDownloadSummary.fromJson(
+        _object(await _request('GET', '/api/v1/downloads/summary', query: {
+          'device_id': deviceId,
+        })),
+      );
+
+  Future<String> createUpstreamPlaylist(
+    String backendId,
+    String name, {
+    List<String> songIds = const [],
+  }) async {
+    final data = _object(await _request(
+      'POST',
+      '/api/v1/backends/$backendId/playlists',
+      data: {'name': name, 'song_ids': songIds},
+    ));
+    return data['id'] as String;
+  }
+
+  Future<void> addUpstreamPlaylistItems(
+    String backendId,
+    String playlistId,
+    List<String> songIds,
+  ) async {
+    await _request(
+      'POST',
+      '/api/v1/backends/$backendId/playlists/$playlistId/items',
+      data: {'song_ids': songIds},
+    );
+  }
+
+  Future<void> removeUpstreamPlaylistItems(
+    String backendId,
+    String playlistId,
+    List<String> songIds,
+  ) async {
+    await _request(
+      'DELETE',
+      '/api/v1/backends/$backendId/playlists/$playlistId/items',
+      data: {'song_ids': songIds},
+    );
+  }
+
+  Future<void> runServerUpdate() async {
+    await _request('POST', '/api/v1/admin/update');
+  }
+
+  Future<void> runServerRollback() async {
+    await _request('POST', '/api/v1/admin/rollback');
+  }
+
+  Future<void> restartServer() async {
+    await _request('POST', '/api/v1/admin/restart');
+  }
+
+  Stream<DoudouServerEvent> events({int since = 0}) async* {
+    final response = await dio.request<ResponseBody>(
+      _uri('/api/v1/events', {'since': since}).toString(),
+      options: _options.copyWith(
+        method: 'GET',
+        responseType: ResponseType.stream,
+        headers: {
+          ...?_options.headers,
+          'Accept': 'text/event-stream',
+        },
+      ),
+    );
+    final body = response.data;
+    if (body == null) {
+      throw DoudouApiException(message: 'Server returned no event stream');
+    }
+    var buffer = '';
+    await for (final chunk in body.stream) {
+      buffer += utf8.decode(chunk, allowMalformed: true);
+      var end = buffer.indexOf('\n\n');
+      while (end >= 0) {
+        final block = buffer.substring(0, end);
+        buffer = buffer.substring(end + 2);
+        final event = parseDoudouSseEvent(block);
+        if (event != null) yield event;
+        end = buffer.indexOf('\n\n');
+      }
+    }
   }
 
   Future<void> logout() async {

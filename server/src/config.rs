@@ -12,8 +12,12 @@ pub struct Config {
     pub login_attempts_per_minute: u32,
     pub update_manifest_url: Option<String>,
     pub update_command: Option<String>,
+    pub migration_backup_command: Option<String>,
     pub restart_command: Option<String>,
+    pub rollback_command: Option<String>,
     pub public_url: Option<String>,
+    pub discovery_enabled: bool,
+    pub discovery_port: u16,
 }
 
 impl Config {
@@ -41,8 +45,17 @@ impl Config {
                 .unwrap_or(8),
             update_manifest_url: env::var("DOUDOU_UPDATE_MANIFEST_URL").ok(),
             update_command: env::var("DOUDOU_UPDATE_COMMAND").ok(),
+            migration_backup_command: env::var("DOUDOU_MIGRATION_BACKUP_COMMAND").ok(),
             restart_command: env::var("DOUDOU_RESTART_COMMAND").ok(),
+            rollback_command: env::var("DOUDOU_ROLLBACK_COMMAND").ok(),
             public_url: env::var("DOUDOU_PUBLIC_URL").ok(),
+            discovery_enabled: env::var("DOUDOU_DISCOVERY_ENABLED")
+                .map(|v| !matches!(v.as_str(), "0" | "false" | "no"))
+                .unwrap_or(true),
+            discovery_port: env::var("DOUDOU_DISCOVERY_PORT")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(8462),
         })
     }
 
@@ -65,5 +78,12 @@ mod tests {
         assert_eq!(config.http_warning(), Some("plain_http_public_url"));
         config.public_url = Some("https://music.example".into());
         assert_eq!(config.http_warning(), None);
+    }
+
+    #[test]
+    fn discovery_defaults_enabled_on_port_8462() {
+        let config = Config::from_env().unwrap();
+        assert!(config.discovery_enabled);
+        assert_eq!(config.discovery_port, 8462);
     }
 }

@@ -42,7 +42,7 @@ fn update_capable(state: &AppState, latest: Option<String>) -> UpdateCapability 
         .and_then(|v| semver::Version::parse(v).ok());
     UpdateCapability {
         capable: state.config.update_command.is_some(),
-        rollback_available: false,
+        rollback_available: state.config.rollback_command.is_some(),
         latest_version: latest,
         update_available: match (current, latest_parsed) {
             (Some(current), Some(latest)) => latest > current,
@@ -485,6 +485,25 @@ pub async fn run_update(State(state): State<AppState>, auth: AuthUser) -> ApiRes
         &state,
         Some(auth.user.id),
         "server.update",
+        None,
+        serde_json::json!({}),
+    )
+    .await?;
+    spawn_configured_command(&command).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+pub async fn run_rollback(State(state): State<AppState>, auth: AuthUser) -> ApiResult<StatusCode> {
+    require_admin(&auth)?;
+    let Some(command) = state.config.rollback_command.clone() else {
+        return Err(ApiError::conflict(
+            "This installation does not advertise a safe rollback helper",
+        ));
+    };
+    audit(
+        &state,
+        Some(auth.user.id),
+        "server.rollback",
         None,
         serde_json::json!({}),
     )

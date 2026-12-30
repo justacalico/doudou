@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import '/utils/app_l10n.dart';
 import '/models/server.dart';
+import '/services/feature_flags.dart';
 import '/services/tv_service.dart';
 import '/ui/design/doudou_tokens.dart';
 import '/services/playback_diagnostics_service.dart';
@@ -278,14 +279,10 @@ class AddProviderDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final types = ServerType.values.where((t) {
-      if (t == ServerType.youtubeMusic &&
-          kIsPlayStore &&
-          !ytmProviderUnlocked) {
-        return false;
-      }
-      return true;
-    }).toList();
+    final types = availableServerTypes(
+      playStore: kIsPlayStore,
+      youtubeMusicUnlocked: ytmProviderUnlocked,
+    );
 
     final isTv =
         Get.isRegistered<TvService>() && Get.find<TvService>().isTV.value;

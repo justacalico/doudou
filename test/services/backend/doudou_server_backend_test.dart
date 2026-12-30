@@ -8,7 +8,9 @@ import 'package:doudou/services/backend/backend_capabilities.dart';
 import 'package:doudou/services/backend/doudou_server_backend.dart';
 import 'package:doudou/services/doudou_api/doudou_api_client.dart';
 import 'package:doudou/services/doudou_api/token_store.dart';
+import 'package:doudou/services/music_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 
 class _RecordedRequest {
@@ -101,6 +103,21 @@ ResponseBody _responseFor(_RecordedRequest request) {
   if (request.uri.path == '/api/v1/favorites') {
     return jsonBody(mediaPayload(), request.method == 'PUT' ? 201 : 200);
   }
+  if (request.uri.path == '/api/v1/playback/history' &&
+      request.method == 'GET') {
+    return jsonBody({
+      'items': [
+        {
+          'id': 'history-1',
+          'media': mediaPayload(),
+          'played_at': '2026-01-01T00:00:00Z',
+          'position_ms': 1000,
+          'device_id': 'device',
+        }
+      ],
+      'next_cursor': null,
+    });
+  }
   if (request.uri.path.startsWith('/api/v1/playback/queue/')) {
     if (request.method == 'GET') {
       return jsonBody({
@@ -120,6 +137,35 @@ ResponseBody _responseFor(_RecordedRequest request) {
     });
   }
   return ResponseBody.fromString('', 204);
+}
+
+class _DirectMusicServices extends MusicServices {
+  @override
+  // ignore: must_call_super
+  void onInit() {}
+
+  @override
+  Future<Map<String, dynamic>> search(String query,
+      {String? filter,
+      String? scope,
+      int limit = 30,
+      bool ignoreSpelling = false,
+      dynamic filterParams}) async {
+    return {
+      'contents': [
+        {
+          'videoId': 'yt-song',
+          'title': 'Direct result',
+          'artists': [
+            {'name': 'Direct artist'}
+          ],
+          'thumbnails': [
+            {'url': 'https://i.ytimg.com/vi/yt-song/default.jpg'}
+          ],
+        }
+      ],
+    };
+  }
 }
 
 DoudouServerBackend _makeBackend(_FakeAdapter adapter, DoudouTokenStore store) {
@@ -152,8 +198,14 @@ void main() {
     if (hiveDir.existsSync()) hiveDir.deleteSync(recursive: true);
   });
 
-  test('reports doudou capabilities', () {
+  test(
+      'uses optimistic catalog capabilities until client direct support is ruled out',
+      () async {
     final backend = _makeBackend(_FakeAdapter(), MemoryDoudouTokenStore());
+
+    expect(backend.capabilities, same(BackendCapabilities.youtubeMusic));
+
+    await backend.getHome();
 
     expect(backend.capabilities, same(BackendCapabilities.doudou));
     expect(backend.capabilities.hasVideos, isFalse);
@@ -220,6 +272,43 @@ void main() {
     expect(put.body['media']['backend_item_id'], 'song-1');
     final delete = adapter.requests.firstWhere((e) => e.method == 'DELETE');
     expect(delete.uri.path, '/api/v1/favorites/$mediaId');
+  });
+
+  test('client direct YouTube results can be synchronized as server media',
+      () async {
+    ResponseBody handler(_RecordedRequest request) {
+      if (request.uri.path == '/api/v1/backends') {
+        return jsonBody([
+          {
+            'id': 'yt-backend',
+            'name': 'YouTube Music',
+            'kind': 'youtube_music',
+            'base_url': '',
+            'username': null,
+            'enabled': true,
+            'capabilities': ['catalog.client_direct'],
+          }
+        ]);
+      }
+      return _responseFor(request);
+    }
+
+    final adapter = _FakeAdapter(handler);
+    final backend = _makeBackend(adapter, MemoryDoudouTokenStore());
+    Get.put<MusicServices>(_DirectMusicServices());
+    addTearDown(() => Get.delete<MusicServices>(force: true));
+
+    final result = await backend.search('direct');
+    expect(
+        (result['contents'] as List).single['doudouBackendId'], 'yt-backend');
+
+    await backend.setSongFavorite('yt-song', true);
+
+    final put = adapter.requests.firstWhere(
+        (e) => e.method == 'PUT' && e.uri.path == '/api/v1/favorites');
+    expect(put.body['media']['backend_id'], 'yt-backend');
+    expect(put.body['media']['backend_item_id'], 'yt-song');
+    expect(put.body['media']['title'], 'Direct result');
   });
 
   test('claims a fresh server when initial setup is required', () async {
@@ -385,6 +474,19 @@ void main() {
     expect(request.body['media'].containsKey('stream_url'), isFalse);
   });
 
+  test('history loads through the server media identity', () async {
+    final adapter = _FakeAdapter();
+    final backend = _makeBackend(adapter, MemoryDoudouTokenStore());
+
+    final history = await backend.getHistorySongs();
+
+    expect(history, hasLength(1));
+    expect(history.single['videoId'], 'song-1');
+    expect(history.single['doudouMediaId'], mediaId);
+    expect(history.single['url'],
+        'https://doudou.example/api/v1/media/$mediaId/stream');
+  });
+
   test('loads the per-device queue as playable track metadata', () async {
     final adapter = _FakeAdapter();
     final backend = _makeBackend(adapter, MemoryDoudouTokenStore());
@@ -424,5 +526,16 @@ void main() {
     expect(sent.single['backend_item_id'], 'song-1');
     expect(queueRequest.body['current_index'], 0);
     expect(queueRequest.body['position_ms'], 1234);
+  });
+  test('playlist removals use the server media identity', () async {
+    final adapter = _FakeAdapter();
+    final backend = _makeBackend(adapter, MemoryDoudouTokenStore());
+    await backend.getLibrarySongs();
+
+    final removed = await backend.removeFromPlaylist('playlist-1', ['song-1']);
+
+    expect(removed, isTrue);
+    final delete = adapter.requests.lastWhere((e) => e.method == 'DELETE');
+    expect(delete.uri.path, '/api/v1/playlists/playlist-1/items/$mediaId');
   });
 }
