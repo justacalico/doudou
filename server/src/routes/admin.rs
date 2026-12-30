@@ -179,7 +179,7 @@ pub async fn backup(State(state): State<AppState>, auth: AuthUser) -> ApiResult<
     )
     .await?;
     let tables = [
-        ("users", "select id, username, role, created_at, updated_at, disabled_at from users order by created_at"),
+        ("users", "select id, username, role, created_at, updated_at, disabled_at, password_change_required from users order by created_at"),
         ("backends", "select id, name, kind, base_url, username, enabled, capabilities, created_at, updated_at from backends order by created_at"),
         ("media_items", "select * from media_items order by created_at"),
         ("favorites", "select * from favorites order by created_at"),

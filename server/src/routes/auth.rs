@@ -13,7 +13,10 @@ use crate::auth::{
     verify_password, AuthUser,
 };
 use crate::error::{ApiError, ApiResult};
-use crate::models::{LoginRequest, LoginResponse, SessionEntry, SetupRequest, SetupStatus, User};
+use crate::models::{
+    ChangePasswordRequest, LoginRequest, LoginResponse, SessionEntry, SetupRequest, SetupStatus,
+    User,
+};
 use crate::state::AppState;
 
 pub async fn setup_status(
@@ -47,7 +50,7 @@ pub async fn setup(
     }
     let password_hash = hash_password(&input.password).map_err(ApiError::internal)?;
     let row = sqlx::query(
-        "insert into users (username, lower_username, password_hash, role) values ($1,$2,$3,'admin') returning id, username, role, created_at, disabled_at",
+        "insert into users (username, lower_username, password_hash, role) values ($1,$2,$3,'admin') returning id, username, role, created_at, disabled_at, password_change_required",
     )
     .bind(&input.username)
     .bind(input.username.to_lowercase())
@@ -90,7 +93,7 @@ pub async fn login(
         ));
     }
     let row = sqlx::query(
-        "select id, username, role, created_at, disabled_at, password_hash from users where lower_username = $1",
+        "select id, username, role, created_at, disabled_at, password_change_required, password_hash from users where lower_username = $1",
     )
     .bind(input.username.to_lowercase())
     .fetch_optional(&state.pool)
@@ -113,6 +116,51 @@ pub async fn login(
         expires_at,
         user,
     }))
+}
+
+pub async fn change_password(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    auth: AuthUser,
+    Json(input): Json<ChangePasswordRequest>,
+) -> ApiResult<StatusCode> {
+    validate_password(&input.new_password)?;
+    if input.current_password == input.new_password {
+        return Err(ApiError::bad_request(
+            "The new password must be different from the current password",
+        ));
+    }
+    let row = sqlx::query("select password_hash from users where id = $1")
+        .bind(auth.user.id)
+        .fetch_one(&state.pool)
+        .await?;
+    let password_hash: String = row.get("password_hash");
+    if !verify_password(&input.current_password, &password_hash) {
+        return Err(ApiError::unauthorized());
+    }
+    let new_hash = hash_password(&input.new_password).map_err(ApiError::internal)?;
+    sqlx::query(
+        "update users set password_hash=$2, password_change_required=false, updated_at=now() where id=$1",
+    )
+    .bind(auth.user.id)
+    .bind(new_hash)
+    .execute(&state.pool)
+    .await?;
+    sqlx::query(
+        "update sessions set revoked_at = now() where user_id = $1 and id != $2 and revoked_at is null",
+    )
+    .bind(auth.user.id)
+    .bind(auth.session_id)
+    .execute(&state.pool)
+    .await?;
+    audit(
+        &state,
+        Some(auth.user.id),
+        "auth.password_change",
+        None,
+        serde_json::json!({}),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn logout(

@@ -1364,6 +1364,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get username => '用户名';
 
   @override
+  String get passwordChangeRequiredTitle => '创建新的服务器密码';
+
+  @override
+  String get passwordChangeRequiredMessage => '首次登录密码是临时密码。请先创建新密码，再使用此服务器。';
+
+  @override
+  String get newPassword => '新密码';
+
+  @override
+  String get confirmPassword => '确认密码';
+
+  @override
+  String get passwordsDoNotMatch => '两次输入的密码不一致';
+
+  @override
+  String get passwordTooShort => '密码长度至少为 10 个字符';
+
+  @override
+  String get changePassword => '更改密码';
+
+  @override
   String get password => '密码';
 
   @override

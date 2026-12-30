@@ -3,11 +3,13 @@ use std::net::SocketAddr;
 use doudou_server::config::Config;
 use doudou_server::db::connect;
 use doudou_server::db::connect_with_options;
+use doudou_server::first_run::{ensure_initial_owner, INITIAL_OWNER_PASSWORD};
 use doudou_server::routes::router;
 use doudou_server::state::AppState;
 use futures_util::StreamExt;
 use reqwest::StatusCode;
 use serde_json::json;
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
 async fn test_database_url() -> Option<String> {
@@ -27,6 +29,8 @@ async fn reset_database(pool: &sqlx::PgPool) {
         .unwrap();
 }
 
+static DATABASE_TEST_LOCK: Mutex<()> = Mutex::const_new(());
+
 struct TestServer {
     base: String,
     shutdown: Option<tokio::sync::oneshot::Sender<()>>,
@@ -36,6 +40,10 @@ async fn spawn_server(database_url: &str) -> TestServer {
     let pool = connect(database_url).await.unwrap();
     reset_database(&pool).await;
     let pool = connect(database_url).await.unwrap();
+    spawn_server_with_pool(pool).await
+}
+
+async fn spawn_server_with_pool(pool: sqlx::PgPool) -> TestServer {
     let mut config = Config::from_env().unwrap();
     config.listen_addr = "127.0.0.1:0".parse().unwrap();
     config.update_command = Some("/bin/true".into());
@@ -251,7 +259,129 @@ async fn verify_migration_backup_handling(database_url: &str) {
 }
 
 #[tokio::test]
+async fn first_run_owner_must_change_password_before_api_use() {
+    let _database_guard = DATABASE_TEST_LOCK.lock().await;
+    let Some(database_url) = test_database_url().await else {
+        eprintln!("TEST_DATABASE_URL is not set; skipping integration test");
+        return;
+    };
+    let setup_pool = connect(&database_url).await.unwrap();
+    reset_database(&setup_pool).await;
+    drop(setup_pool);
+    let pool = connect(&database_url).await.unwrap();
+    assert!(ensure_initial_owner(&pool, "owner").await.unwrap());
+    assert!(!ensure_initial_owner(&pool, "owner").await.unwrap());
+    let server = spawn_server_with_pool(pool).await;
+    let http = client();
+
+    let meta: serde_json::Value = http
+        .get(format!("{}/api/v1/meta", server.base))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(meta["setup_required"], false);
+
+    let login = || {
+        http.post(format!("{}/api/v1/auth/login", server.base))
+            .json(&json!({"username":"owner","password":INITIAL_OWNER_PASSWORD}))
+    };
+    let first_login = login().send().await.unwrap();
+    assert_eq!(first_login.status(), StatusCode::OK);
+    let first_login: serde_json::Value = first_login.json().await.unwrap();
+    assert_eq!(first_login["user"]["role"], "admin");
+    assert_eq!(first_login["user"]["password_change_required"], true);
+    let first_token = first_login["token"].as_str().unwrap().to_string();
+    let second_login = login().send().await.unwrap();
+    assert_eq!(second_login.status(), StatusCode::OK);
+    let second_token = second_login.json::<serde_json::Value>().await.unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let blocked = http
+        .get(format!("{}/api/v1/backends", server.base))
+        .bearer_auth(&first_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(blocked.status(), StatusCode::FORBIDDEN);
+    let blocked_body: serde_json::Value = blocked.json().await.unwrap();
+    assert_eq!(blocked_body["error"]["code"], "password_change_required");
+
+    let me: serde_json::Value = http
+        .get(format!("{}/api/v1/auth/me", server.base))
+        .bearer_auth(&first_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(me["password_change_required"], true);
+
+    let wrong_current = http
+        .put(format!("{}/api/v1/auth/password", server.base))
+        .bearer_auth(&first_token)
+        .json(&json!({"current_password":"wrong","new_password":"new owner password"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(wrong_current.status(), StatusCode::UNAUTHORIZED);
+    let short_password = http
+        .put(format!("{}/api/v1/auth/password", server.base))
+        .bearer_auth(&first_token)
+        .json(&json!({"current_password":INITIAL_OWNER_PASSWORD,"new_password":"short"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(short_password.status(), StatusCode::BAD_REQUEST);
+
+    let changed = http
+        .put(format!("{}/api/v1/auth/password", server.base))
+        .bearer_auth(&first_token)
+        .json(
+            &json!({"current_password":INITIAL_OWNER_PASSWORD,"new_password":"new owner password"}),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(changed.status(), StatusCode::NO_CONTENT);
+
+    let old_second_session = http
+        .get(format!("{}/api/v1/auth/me", server.base))
+        .bearer_auth(&second_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(old_second_session.status(), StatusCode::UNAUTHORIZED);
+
+    let backends = http
+        .get(format!("{}/api/v1/backends", server.base))
+        .bearer_auth(&first_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(backends.status(), StatusCode::OK);
+
+    let old_password_login = login().send().await.unwrap();
+    assert_eq!(old_password_login.status(), StatusCode::UNAUTHORIZED);
+    let new_login = http
+        .post(format!("{}/api/v1/auth/login", server.base))
+        .json(&json!({"username":"owner","password":"new owner password"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(new_login.status(), StatusCode::OK);
+    let new_login: serde_json::Value = new_login.json().await.unwrap();
+    assert_eq!(new_login["user"]["password_change_required"], false);
+}
+
+#[tokio::test]
 async fn semantic_api_enforces_roles_and_owns_library_state() {
+    let _database_guard = DATABASE_TEST_LOCK.lock().await;
     let Some(database_url) = test_database_url().await else {
         eprintln!("TEST_DATABASE_URL is not set; skipping integration test");
         return;

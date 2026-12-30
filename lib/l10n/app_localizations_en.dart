@@ -1413,6 +1413,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get username => 'Username';
 
   @override
+  String get passwordChangeRequiredTitle => 'Create a new server password';
+
+  @override
+  String get passwordChangeRequiredMessage =>
+      'The first sign-in password is temporary. Create a new password before using this server.';
+
+  @override
+  String get newPassword => 'New password';
+
+  @override
+  String get confirmPassword => 'Confirm password';
+
+  @override
+  String get passwordsDoNotMatch => 'Passwords do not match';
+
+  @override
+  String get passwordTooShort => 'Passwords must be at least 10 characters';
+
+  @override
+  String get changePassword => 'Change password';
+
+  @override
   String get password => 'Password';
 
   @override
@@ -3213,6 +3235,28 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
 
   @override
   String get username => 'Username';
+
+  @override
+  String get passwordChangeRequiredTitle => 'Create a new server password';
+
+  @override
+  String get passwordChangeRequiredMessage =>
+      'The first sign-in password is temporary. Create a new password before using this server.';
+
+  @override
+  String get newPassword => 'New password';
+
+  @override
+  String get confirmPassword => 'Confirm password';
+
+  @override
+  String get passwordsDoNotMatch => 'Passwords do not match';
+
+  @override
+  String get passwordTooShort => 'Passwords must be at least 10 characters';
+
+  @override
+  String get changePassword => 'Change password';
 
   @override
   String get password => 'Password';

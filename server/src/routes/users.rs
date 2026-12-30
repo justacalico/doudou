@@ -18,7 +18,7 @@ pub async fn list_users(
 ) -> ApiResult<Json<Vec<User>>> {
     require_admin(&auth)?;
     let rows = sqlx::query(
-        "select id, username, role, created_at, disabled_at from users order by username",
+        "select id, username, role, created_at, disabled_at, password_change_required from users order by username",
     )
     .fetch_all(&state.pool)
     .await?;
@@ -38,7 +38,7 @@ pub async fn create_user(
     validate_password(&input.password)?;
     let password_hash = hash_password(&input.password).map_err(ApiError::internal)?;
     let row = sqlx::query(
-        "insert into users (username, lower_username, password_hash, role) values ($1,$2,$3,$4) returning id, username, role, created_at, disabled_at",
+        "insert into users (username, lower_username, password_hash, role) values ($1,$2,$3,$4) returning id, username, role, created_at, disabled_at, password_change_required",
     )
     .bind(&input.username)
     .bind(input.username.to_lowercase())
@@ -75,7 +75,7 @@ async fn count_active_admins(state: &AppState) -> ApiResult<i64> {
 }
 
 async fn load_user(state: &AppState, id: Uuid) -> ApiResult<(User, String)> {
-    let row = sqlx::query("select id, username, role, created_at, disabled_at, password_hash from users where id = $1")
+    let row = sqlx::query("select id, username, role, created_at, disabled_at, password_change_required, password_hash from users where id = $1")
         .bind(id)
         .fetch_optional(&state.pool)
         .await?
@@ -109,7 +109,7 @@ pub async fn update_user(
         None => current_hash,
     };
     let row = sqlx::query(
-        "update users set password_hash=$2, role=$3, disabled_at=case when $4 then coalesce(disabled_at, now()) else null end, updated_at=now() where id=$1 returning id, username, role, created_at, disabled_at",
+        "update users set password_hash=$2, role=$3, disabled_at=case when $4 then coalesce(disabled_at, now()) else null end, updated_at=now() where id=$1 returning id, username, role, created_at, disabled_at, password_change_required",
     )
     .bind(id)
     .bind(password_hash)

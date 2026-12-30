@@ -8,6 +8,7 @@ import 'package:doudou/services/backend/backend_capabilities.dart';
 import 'package:doudou/services/backend/doudou_server_backend.dart';
 import 'package:doudou/services/doudou_api/doudou_api_client.dart';
 import 'package:doudou/services/doudou_api/token_store.dart';
+import 'package:doudou/services/doudou_auth_flow_service.dart';
 import 'package:doudou/services/music_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -347,6 +348,88 @@ void main() {
 
     expect(adapter.requests.map((e) => e.uri.path), contains('/api/v1/setup'));
     expect(await store.read('https://doudou.example:alice'), 'initial-session');
+  });
+
+  test('waits for the first login password change before server api use',
+      () async {
+    ResponseBody handler(_RecordedRequest request) {
+      if (request.uri.path == '/api/v1/auth/login') {
+        final changingPassword = request.body['password'] == 'correct horse';
+        return jsonBody({
+          'token': changingPassword ? 'initial-session' : 'fresh-session',
+          'expires_at': '2030-01-01T00:00:00Z',
+          'user': {
+            'id': 'user-1',
+            'username': 'alice',
+            'role': 'admin',
+            'disabled_at': null,
+            'password_change_required': changingPassword,
+          },
+        });
+      }
+      if (request.uri.path == '/api/v1/auth/password') {
+        expect(request.body['current_password'], 'correct horse');
+        expect(request.body['new_password'], 'new server password');
+        expect(request.headers['authorization'], 'Bearer initial-session');
+        return ResponseBody.fromString('', 204);
+      }
+      if (request.uri.path == '/api/v1/catalog/songs') {
+        expect(request.headers['authorization'], 'Bearer fresh-session');
+        return jsonBody({
+          'items': [mediaPayload()],
+          'next_cursor': null,
+        });
+      }
+      return ResponseBody.fromString('', 404);
+    }
+
+    final adapter = _FakeAdapter(handler);
+    final service = DoudouAuthFlowService(
+      clientFactory: (baseUrl, token) => DoudouApiClient(
+        baseUrl: baseUrl,
+        token: token,
+        dio: Dio()..httpClientAdapter = adapter,
+      ),
+    );
+    Get.put<DoudouAuthFlowService>(service);
+    addTearDown(() => Get.delete<DoudouAuthFlowService>(force: true));
+    final store = MemoryDoudouTokenStore();
+    final backend = _makeBackend(adapter, store);
+    var savedServerId = 0;
+    var savedPassword = '';
+    service.onPasswordChanged = (serverId, password) {
+      savedServerId = serverId;
+      savedPassword = password;
+    };
+
+    final songsFuture = backend.getLibrarySongs();
+    for (var i = 0;
+        i < 100 && service.pendingPasswordChange.value == null;
+        i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    final pending = service.pendingPasswordChange.value;
+    expect(pending, isNotNull);
+    expect(pending!.username, 'alice');
+    expect(pending.currentPassword, 'correct horse');
+    expect(
+      adapter.requests.map((e) => e.uri.path),
+      isNot(contains('/api/v1/catalog/songs')),
+    );
+
+    await service.completePendingPasswordChange('new server password');
+    final songs = await songsFuture;
+
+    expect(songs, hasLength(1));
+    expect(savedServerId, 42);
+    expect(savedPassword, 'new server password');
+    expect(await store.read('https://doudou.example:alice'), 'fresh-session');
+    final paths = adapter.requests.map((e) => e.uri.path).toList();
+    expect(paths.where((path) => path == '/api/v1/auth/login'), hasLength(2));
+    expect(
+      paths.indexOf('/api/v1/auth/password'),
+      lessThan(paths.indexOf('/api/v1/catalog/songs')),
+    );
   });
 
   test('refreshes a revoked session and retries the request once', () async {

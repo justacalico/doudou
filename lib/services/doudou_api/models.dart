@@ -86,12 +86,14 @@ class ApiUser {
     required this.username,
     required this.role,
     this.disabled = false,
+    this.passwordChangeRequired = false,
   });
 
   final String id;
   final String username;
   final String role;
   final bool disabled;
+  final bool passwordChangeRequired;
 
   bool get isAdmin => role == 'admin';
 
@@ -100,6 +102,8 @@ class ApiUser {
         username: json['username'] as String,
         role: json['role'] as String? ?? 'user',
         disabled: json['disabled_at'] != null,
+        passwordChangeRequired:
+            json['password_change_required'] as bool? ?? false,
       );
 }
 

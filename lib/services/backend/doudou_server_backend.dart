@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 
 import '../../models/album.dart';
@@ -11,6 +12,7 @@ import '../../models/server.dart';
 import '../doudou_api/doudou_api_client.dart';
 import '../doudou_api/models.dart';
 import '../doudou_api/token_store.dart';
+import '../doudou_auth_flow_service.dart';
 import 'backend_capabilities.dart';
 import 'doudou_youtube_catalog.dart';
 import 'youtube_music_backend.dart';
@@ -79,6 +81,29 @@ class DoudouServerBackend extends MusicBackend {
     } on DoudouApiException catch (e) {
       if (e.statusCode != 401 || !await client.setupRequired()) rethrow;
       result = await client.setup(username: username, password: password);
+    }
+    if (result.user.passwordChangeRequired) {
+      if (!Get.isRegistered<DoudouAuthFlowService>()) {
+        throw DoudouApiException(
+          message: 'Password must be changed before using the server',
+          code: 'password_change_required',
+        );
+      }
+      final replacementPassword =
+          await Get.find<DoudouAuthFlowService>().requirePasswordChange(
+        DoudouPasswordChangeRequest(
+          serverId: server.id,
+          baseUrl: client.baseUrl,
+          username: username,
+          currentPassword: password,
+          token: result.token,
+        ),
+      );
+      result = await client.login(
+        username: username,
+        password: replacementPassword,
+        deviceName: 'Doudou client',
+      );
     }
     await tokenStore.write(_sessionKey, result.token);
   }

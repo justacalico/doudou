@@ -50,6 +50,7 @@ mixin _SettingsServerMixin on _SettingsScreenControllerBase {
           password != null ? (password.isEmpty ? null : password) : s.password,
     );
     _persistServers();
+    invalidateBackendCache();
   }
 
   void removeServer(int id) {

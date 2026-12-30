@@ -7,6 +7,7 @@ pub mod db;
 pub mod discovery;
 pub mod error;
 pub mod events;
+pub mod first_run;
 pub mod hive_import;
 pub mod library_store;
 pub mod models;

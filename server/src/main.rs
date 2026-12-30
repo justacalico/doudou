@@ -15,6 +15,7 @@ async fn main() -> anyhow::Result<()> {
         config.migration_backup_command.as_deref(),
     )
     .await?;
+    doudou_server::first_run::ensure_initial_owner_from_environment(&pool).await?;
     let state = doudou_server::state::AppState::new(pool, config.clone());
     if config.discovery_enabled {
         let discovery_state = state.clone();

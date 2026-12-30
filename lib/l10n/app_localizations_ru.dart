@@ -1422,6 +1422,28 @@ class AppLocalizationsRu extends AppLocalizations {
   String get username => 'Имя пользователя';
 
   @override
+  String get passwordChangeRequiredTitle => 'Создайте новый пароль сервера';
+
+  @override
+  String get passwordChangeRequiredMessage =>
+      'Пароль первого входа временный. Создайте новый пароль перед использованием сервера.';
+
+  @override
+  String get newPassword => 'Новый пароль';
+
+  @override
+  String get confirmPassword => 'Подтвердите пароль';
+
+  @override
+  String get passwordsDoNotMatch => 'Пароли не совпадают';
+
+  @override
+  String get passwordTooShort => 'Пароль должен содержать не менее 10 символов';
+
+  @override
+  String get changePassword => 'Изменить пароль';
+
+  @override
   String get password => 'Пароль';
 
   @override

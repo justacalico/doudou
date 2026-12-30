@@ -80,6 +80,9 @@ pub fn user_from_row(row: &sqlx::postgres::PgRow) -> ApiResult<User> {
         role: Role::parse(&role_text).ok_or_else(|| ApiError::internal("unknown user role"))?,
         created_at: row.try_get("created_at").map_err(ApiError::from)?,
         disabled_at: row.try_get("disabled_at").map_err(ApiError::from)?,
+        password_change_required: row
+            .try_get("password_change_required")
+            .map_err(ApiError::from)?,
     })
 }
 
@@ -168,7 +171,7 @@ impl FromRequestParts<AppState> for AuthUser {
             .filter(|v| !v.is_empty())
             .ok_or_else(ApiError::unauthorized)?;
         let row = sqlx::query(
-            "select u.id, u.username, u.role, u.created_at, u.disabled_at, s.id as session_id
+            "select u.id, u.username, u.role, u.created_at, u.disabled_at, u.password_change_required, s.id as session_id
              from sessions s join users u on u.id = s.user_id
              where s.token_hash = $1 and s.revoked_at is null and s.expires_at > now()",
         )
@@ -180,6 +183,17 @@ impl FromRequestParts<AppState> for AuthUser {
         let user = user_from_row(&row)?;
         if user.disabled_at.is_some() {
             return Err(ApiError::unauthorized());
+        }
+        let password_change_allowed = matches!(
+            parts.uri.path(),
+            "/api/v1/auth/password" | "/api/v1/auth/logout" | "/api/v1/auth/me"
+        );
+        if user.password_change_required && !password_change_allowed {
+            return Err(ApiError::new(
+                axum::http::StatusCode::FORBIDDEN,
+                "password_change_required",
+                "Password must be changed before using the server",
+            ));
         }
         let session_id: Uuid = row.try_get("session_id").map_err(ApiError::from)?;
         let _ = sqlx::query("update sessions set last_seen_at = now() where id = $1")

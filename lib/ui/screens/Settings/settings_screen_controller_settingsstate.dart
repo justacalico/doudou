@@ -3,6 +3,12 @@ part of 'settings_screen_controller.dart';
 mixin _SettingsStateMixin on _SettingsScreenControllerBase {
   @override
   void onInit() {
+    if (Get.isRegistered<DoudouAuthFlowService>()) {
+      Get.find<DoudouAuthFlowService>().onPasswordChanged =
+          (serverId, password) {
+        updateServer(serverId, password: password);
+      };
+    }
     _setInitValue();
     _createInAppSongDownDir();
     PackageInfo.fromPlatform().then((info) {

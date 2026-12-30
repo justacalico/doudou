@@ -254,6 +254,16 @@ class DoudouApiClient {
   Future<ApiUser> me() async =>
       ApiUser.fromJson(_object(await _request('GET', '/api/v1/auth/me')));
 
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _request('PUT', '/api/v1/auth/password', data: {
+      'current_password': currentPassword,
+      'new_password': newPassword,
+    });
+  }
+
   Future<List<ApiBackend>> backends() async {
     final response = await _request('GET', '/api/v1/backends');
     if (response.data == null) return [];

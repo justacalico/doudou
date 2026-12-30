@@ -2741,6 +2741,48 @@ abstract class AppLocalizations {
   /// **'Username'**
   String get username;
 
+  /// No description provided for @passwordChangeRequiredTitle.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Create a new server password'**
+  String get passwordChangeRequiredTitle;
+
+  /// No description provided for @passwordChangeRequiredMessage.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'The first sign-in password is temporary. Create a new password before using this server.'**
+  String get passwordChangeRequiredMessage;
+
+  /// No description provided for @newPassword.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'New password'**
+  String get newPassword;
+
+  /// No description provided for @confirmPassword.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Confirm password'**
+  String get confirmPassword;
+
+  /// No description provided for @passwordsDoNotMatch.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Passwords do not match'**
+  String get passwordsDoNotMatch;
+
+  /// No description provided for @passwordTooShort.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Passwords must be at least 10 characters'**
+  String get passwordTooShort;
+
+  /// No description provided for @changePassword.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Change password'**
+  String get changePassword;
+
   /// No description provided for @password.
   ///
   /// In en_AU, this message translates to:

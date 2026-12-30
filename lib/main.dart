@@ -8,6 +8,7 @@ import 'package:terminate_restart/terminate_restart.dart';
 
 import '/l10n/app_localizations.dart';
 import '/ui/screens/Search/search_screen_controller.dart';
+import '/services/doudou_auth_flow_service.dart';
 import '/services/downloader.dart';
 import '/services/library_sync_service.dart';
 import '/services/mcp_server_service.dart';
@@ -30,6 +31,7 @@ import 'ui/screens/Home/home_screen_controller.dart';
 import 'ui/screens/Library/library_controller.dart';
 import 'utils/system_tray.dart';
 import 'utils/update_check_flag_file.dart';
+import '/ui/widgets/doudou_password_change_overlay.dart';
 import '/ui/widgets/playlist_album_scroll_behaviour.dart';
 import '/utils/perf_monitor.dart';
 import '/app/settings/app_settings_controller.dart';
@@ -122,6 +124,7 @@ class MyApp extends StatelessWidget {
                           children: [
                             child!,
                             const _AppLoadingOverlay(),
+                            const DoudouPasswordChangeOverlay(),
                           ],
                         ),
                       ),
@@ -150,6 +153,7 @@ class MyApp extends StatelessWidget {
 Future<void> startApplicationServices() async {
   Get.put(AppSettingsController(), permanent: true);
   Get.put(ThemeController(), permanent: true);
+  Get.put(DoudouAuthFlowService(), permanent: true);
   Get.lazyPut(() => PipedServices(), fenix: true);
   Get.lazyPut(() => MusicServices(), fenix: true);
   Get.lazyPut(() => PlayerController(), fenix: true);
