@@ -92,8 +92,12 @@ class DoudouApiClient {
         details: body['details'],
       );
     }
+    final cause = error.error?.toString();
     return DoudouApiException(
-      message: error.message ?? 'Server request failed',
+      message: error.message ??
+          (cause != null && cause.isNotEmpty
+              ? 'Server request failed: $cause'
+              : 'Server request failed'),
       statusCode: error.response?.statusCode,
     );
   }

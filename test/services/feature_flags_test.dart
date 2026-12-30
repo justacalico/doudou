@@ -29,4 +29,13 @@ void main() {
     );
     expect(types, isNot(contains(ServerType.youtubeMusic)));
   });
+
+  test('doudou server is listed first in the provider picker', () {
+    final types = availableServerTypes(
+      playStore: false,
+      youtubeMusicUnlocked: true,
+      doudouEnabled: true,
+    );
+    expect(types.first, ServerType.doudou);
+  });
 }

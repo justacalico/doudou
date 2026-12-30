@@ -17,6 +17,16 @@ import '/utils/server_storage.dart';
 
 enum LibraryKind { songs, playlists, albums, artists }
 
+Duration doudouEventsReconnectDelay(int attempt) {
+  final shift = attempt.clamp(1, 6) - 1;
+  return Duration(seconds: 5 << shift);
+}
+
+Duration librarySyncFailureRetryDelay(int consecutiveFailures) {
+  final shift = consecutiveFailures.clamp(1, 3) - 1;
+  return Duration(seconds: 15 << shift);
+}
+
 Set<LibraryKind> libraryKindsForServerEvent(String eventName) {
   switch (eventName) {
     case 'favorites':
@@ -51,8 +61,11 @@ class LibrarySyncService extends GetxService {
   Timer? _timer;
   Timer? _eventsReconnectTimer;
   StreamSubscription<DoudouServerEvent>? _eventsSub;
-  bool _startingEventStream = false;
+  int _eventsGeneration = 0;
+  int _eventsReconnectAttempts = 0;
   final _syncInProgressByKind = <LibraryKind, bool>{};
+  final _consecutiveFailuresByKind = <LibraryKind, int>{};
+  final _lastFailureMsByKind = <LibraryKind, int>{};
   late final Worker _activeServerWorker;
 
   @override
@@ -92,46 +105,49 @@ class LibrarySyncService extends GetxService {
   }
 
   void restartDoudouEventStream() {
+    final generation = ++_eventsGeneration;
     _eventsReconnectTimer?.cancel();
     unawaited(_eventsSub?.cancel());
     _eventsSub = null;
-    if (_startingEventStream) return;
     final settings = Get.find<SettingsScreenController>();
     final server = settings.activeServer;
     if (server == null || server.type != ServerType.doudou) return;
     final backend = settings.backendForServer(server);
     if (backend is! DoudouServerBackend) return;
-    _startingEventStream = true;
     unawaited(() async {
-      try {
-        final metaBox = await _openMetaBox(server.id);
-        final since = metaBox.get('doudouEventsSince');
-        final stream = backend.events(since: since is int ? since : 0);
-        _eventsSub = stream.listen(
-          (event) => unawaited(_handleDoudouEvent(server.id, event)),
-          onError: (Object e) {
+      final metaBox = await _openMetaBox(server.id);
+      final since = metaBox.get('doudouEventsSince');
+      final stream = backend.events(since: since is int ? since : 0);
+      if (generation != _eventsGeneration) return;
+      _eventsSub = stream.listen(
+        (event) => unawaited(_handleDoudouEvent(server.id, event)),
+        onError: (Object e) {
+          if (generation != _eventsGeneration) return;
+          if (_eventsReconnectAttempts == 0) {
             printWarning(
                 '[RECOVERABLE][opId=librarySync.doudouEvents] Doudou event stream failed: $e');
-            _scheduleDoudouEventReconnect();
-          },
-          onDone: _scheduleDoudouEventReconnect,
-          cancelOnError: true,
-        );
-      } finally {
-        _startingEventStream = false;
-      }
+          }
+          _scheduleDoudouEventReconnect(generation);
+        },
+        onDone: () {
+          if (generation != _eventsGeneration) return;
+          _scheduleDoudouEventReconnect(generation);
+        },
+        cancelOnError: true,
+      );
     }());
   }
 
-  void _scheduleDoudouEventReconnect() {
+  void _scheduleDoudouEventReconnect(int generation) {
+    if (generation != _eventsGeneration) return;
     if (Get.find<SettingsScreenController>().activeServer?.type !=
         ServerType.doudou) {
       return;
     }
     _eventsReconnectTimer?.cancel();
-    _eventsReconnectTimer = Timer(const Duration(seconds: 5), () {
-      restartDoudouEventStream();
-    });
+    _eventsReconnectAttempts++;
+    final delay = doudouEventsReconnectDelay(_eventsReconnectAttempts);
+    _eventsReconnectTimer = Timer(delay, restartDoudouEventStream);
   }
 
   Future<void> _handleDoudouEvent(int serverId, DoudouServerEvent event) async {
@@ -142,6 +158,11 @@ class LibrarySyncService extends GetxService {
     if (revision != null) {
       final metaBox = await _openMetaBox(serverId);
       await metaBox.put('doudouEventsSince', revision);
+    }
+    if (event.name == 'ready') {
+      _eventsReconnectAttempts = 0;
+      unawaited(maybeSyncAllIfStale());
+      return;
     }
     for (final kind in libraryKindsForServerEvent(event.name)) {
       unawaited(syncKind(kind, force: true));
@@ -210,6 +231,16 @@ class LibrarySyncService extends GetxService {
     final server = settings.activeServer;
     if (server == null || server.type == ServerType.youtubeMusic) return;
 
+    final failures = _consecutiveFailuresByKind[kind] ?? 0;
+    if (failures > 0) {
+      final lastFailureMs = _lastFailureMsByKind[kind] ?? 0;
+      final elapsed =
+          DateTime.now().millisecondsSinceEpoch - lastFailureMs;
+      if (elapsed < librarySyncFailureRetryDelay(failures).inMilliseconds) {
+        return;
+      }
+    }
+
     _syncInProgressByKind[kind] = true;
     isSyncingByKind[kind] = true;
     _updateAggregateStatus();
@@ -270,13 +301,19 @@ class LibrarySyncService extends GetxService {
 
       lastSuccessMsByKind[kind] = successTs;
       lastErrorByKind[kind] = '';
+      _consecutiveFailuresByKind[kind] = 0;
       syncVersionByKind[kind] = (syncVersionByKind[kind] ?? 0) + 1;
       syncVersion.value++;
     } catch (e) {
       final metaBox = await _openMetaBox(server.id);
       await metaBox.put(_metaKey(kind, 'lastError'), e.toString());
       lastErrorByKind[kind] = e.toString();
-      printERROR('Library ${kind.name} sync failed: $e');
+      final streak = (_consecutiveFailuresByKind[kind] ?? 0) + 1;
+      _consecutiveFailuresByKind[kind] = streak;
+      _lastFailureMsByKind[kind] = DateTime.now().millisecondsSinceEpoch;
+      if (streak == 1) {
+        printERROR('Library ${kind.name} sync failed: $e');
+      }
     } finally {
       _syncInProgressByKind[kind] = false;
       isSyncingByKind[kind] = false;
@@ -385,6 +422,8 @@ class LibrarySyncService extends GetxService {
   }
 
   Future<void> _loadCurrentServerSyncMeta() async {
+    _consecutiveFailuresByKind.clear();
+    _lastFailureMsByKind.clear();
     final settings = Get.find<SettingsScreenController>();
     final server = settings.activeServer;
     if (server == null || server.type == ServerType.youtubeMusic) {
