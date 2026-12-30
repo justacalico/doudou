@@ -103,6 +103,7 @@ rust-server-test:
     - if: $CI_PIPELINE_SOURCE == "push"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   script:
+    - rustup component add rustfmt
     - cd server
     - cargo fmt --check
     - cargo test --locked
