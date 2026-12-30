@@ -46,6 +46,7 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   ## needs to be removed in future, added as workaround to fix AUR linux build #543
   target_compile_options(${TARGET} PRIVATE -Wno-error=deprecated-declarations) # Allow deprecated warnings
   ############## End Fix #543 ################# 
+  target_compile_options(${TARGET} PRIVATE -Wno-error=deprecated-literal-operator)
   target_compile_options(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-O3>")
   target_compile_definitions(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:NDEBUG>")
 endfunction()
