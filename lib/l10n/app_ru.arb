@@ -1201,5 +1201,9 @@
   "serverUpdateAvailable": "Доступно обновление сервера",
   "@serverUpdateAvailable": {},
   "serverPlainHttpWarning": "Сервер использует обычный HTTP. Используйте TLS или доверенную частную сеть.",
-  "@serverPlainHttpWarning": {}
+  "@serverPlainHttpWarning": {},
+  "invalidCredentials": "Неверное имя пользователя или пароль",
+  "@invalidCredentials": {},
+  "credentialsRequired": "Требуются имя пользователя и пароль",
+  "@credentialsRequired": {}
 }

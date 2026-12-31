@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '/utils/app_l10n.dart';
 import '/models/server.dart';
+import '/services/backend/doudou_server_backend.dart';
+import '/services/doudou_api/doudou_api_client.dart';
 import '/services/doudou_api/lan_discovery.dart';
 import '/services/tv_service.dart';
 import '/ui/design/doudou_tokens.dart';
@@ -11,15 +15,23 @@ import '/ui/screens/Settings/settings_screen_controller.dart';
 import '/ui/widgets/common_dialog_widget.dart';
 import '/ui/widgets/tv_focus_highlight.dart';
 
+typedef DoudouCredentialVerifier = Future<void> Function({
+  required String baseUrl,
+  required String username,
+  required String password,
+});
+
 class AddServerDialog extends StatefulWidget {
   const AddServerDialog({
     super.key,
     required this.serverType,
     this.existing,
+    this.credentialVerifier,
   });
 
   final ServerType serverType;
   final SettingsServer? existing;
+  final DoudouCredentialVerifier? credentialVerifier;
 
   @override
   State<AddServerDialog> createState() => _AddServerDialogState();
@@ -31,6 +43,7 @@ class _AddServerDialogState extends State<AddServerDialog> {
   late final TextEditingController _passwordController;
   late String _protocol;
   bool _scanningLan = false;
+  bool _verifying = false;
 
   @override
   void initState() {
@@ -118,12 +131,90 @@ class _AddServerDialogState extends State<AddServerDialog> {
     return '${l10n.addServer} - ${serverTypeLabel(context, widget.serverType)}';
   }
 
+
+  void _save(SettingsScreenController controller, String serverUrl) {
+    if (widget.existing != null) {
+      controller.updateServer(
+        widget.existing!.id,
+        serverUrl: serverUrl,
+        username: _usernameController.text,
+        password: _passwordController.text,
+      );
+    } else {
+      controller.addServerWithCredentials(
+        widget.serverType,
+        serverUrl: serverUrl,
+        username: _usernameController.text,
+        password: _passwordController.text,
+      );
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _submit() async {
+    final controller = Get.find<SettingsScreenController>();
+    final l10n = context.l10n;
+    if (!_needsCredentials) {
+      if (widget.existing != null) {
+        controller.updateServer(widget.existing!.id);
+      } else {
+        controller.addServerWithCredentials(widget.serverType);
+      }
+      Navigator.of(context).pop();
+      return;
+    }
+    final serverUrl = _buildServerUrl();
+    if (serverUrl.isEmpty) {
+      _showError(l10n.serverUrlRequired);
+      return;
+    }
+    if (widget.serverType != ServerType.doudou) {
+      _save(controller, serverUrl);
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    final username = _usernameController.text.trim();
+    final password = _passwordController.text;
+    if (username.isEmpty || password.isEmpty) {
+      _showError(l10n.credentialsRequired);
+      return;
+    }
+    setState(() => _verifying = true);
+    final verifier = widget.credentialVerifier ?? verifyDoudouServerCredentials;
+    try {
+      await verifier(
+        baseUrl: serverUrl,
+        username: username,
+        password: password,
+      );
+    } on DoudouApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _verifying = false);
+      _showError(e.statusCode == 401 ? l10n.invalidCredentials : e.message);
+      return;
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _verifying = false);
+      _showError(l10n.connectionFailed);
+      return;
+    }
+    if (!mounted) return;
+    _save(controller, serverUrl);
+    Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (Get.isRegistered<TvService>() && Get.find<TvService>().isTV.value) {
       return _TvAddServerWizard(
         serverType: widget.serverType,
         existing: widget.existing,
+        credentialVerifier: widget.credentialVerifier,
         urlController: _urlController,
         usernameController: _usernameController,
         passwordController: _passwordController,
@@ -135,7 +226,6 @@ class _AddServerDialogState extends State<AddServerDialog> {
       );
     }
 
-    final controller = Get.find<SettingsScreenController>();
     final l10n = context.l10n;
     final theme = Theme.of(context);
 
@@ -254,40 +344,14 @@ class _AddServerDialogState extends State<AddServerDialog> {
                 ),
                 const SizedBox(width: DoudouSpace.s8),
                 FilledButton(
-                  onPressed: () {
-                    if (_needsCredentials) {
-                      final serverUrl = _buildServerUrl();
-                      if (serverUrl.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(l10n.serverUrlRequired)),
-                        );
-                        return;
-                      }
-                      if (widget.existing != null) {
-                        controller.updateServer(
-                          widget.existing!.id,
-                          serverUrl: serverUrl,
-                          username: _usernameController.text,
-                          password: _passwordController.text,
-                        );
-                      } else {
-                        controller.addServerWithCredentials(
-                          widget.serverType,
-                          serverUrl: serverUrl,
-                          username: _usernameController.text,
-                          password: _passwordController.text,
-                        );
-                      }
-                    } else {
-                      if (widget.existing != null) {
-                        controller.updateServer(widget.existing!.id);
-                      } else {
-                        controller.addServerWithCredentials(widget.serverType);
-                      }
-                    }
-                    Navigator.of(context).pop();
-                  },
-                  child: Text(widget.existing != null ? l10n.save : l10n.add),
+                  onPressed: _verifying ? null : () => unawaited(_submit()),
+                  child: _verifying
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(widget.existing != null ? l10n.save : l10n.add),
                 ),
               ],
             ),
@@ -302,6 +366,7 @@ class _TvAddServerWizard extends StatefulWidget {
   const _TvAddServerWizard({
     required this.serverType,
     this.existing,
+    this.credentialVerifier,
     required this.urlController,
     required this.usernameController,
     required this.passwordController,
@@ -314,6 +379,7 @@ class _TvAddServerWizard extends StatefulWidget {
 
   final ServerType serverType;
   final SettingsServer? existing;
+  final DoudouCredentialVerifier? credentialVerifier;
   final TextEditingController urlController;
   final TextEditingController usernameController;
   final TextEditingController passwordController;
@@ -330,6 +396,7 @@ class _TvAddServerWizard extends StatefulWidget {
 class _TvAddServerWizardState extends State<_TvAddServerWizard> {
   int _stage = 0;
   late int _maxStage;
+  bool _verifying = false;
 
   @override
   void initState() {
@@ -344,10 +411,11 @@ class _TvAddServerWizardState extends State<_TvAddServerWizard> {
   }
 
   void _next() {
+    if (_verifying) return;
     if (_stage < _maxStage) {
       setState(() => _stage++);
     } else {
-      _submit();
+      unawaited(_submit());
     }
   }
 
@@ -359,40 +427,80 @@ class _TvAddServerWizardState extends State<_TvAddServerWizard> {
     }
   }
 
-  void _submit() {
+  void _saveTv(SettingsScreenController controller, String serverUrl) {
+    if (widget.existing != null) {
+      controller.updateServer(
+        widget.existing!.id,
+        serverUrl: serverUrl,
+        username: widget.usernameController.text,
+        password: widget.passwordController.text,
+      );
+    } else {
+      controller.addServerWithCredentials(
+        widget.serverType,
+        serverUrl: serverUrl,
+        username: widget.usernameController.text,
+        password: widget.passwordController.text,
+      );
+    }
+  }
+
+  void _showTvError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _submit() async {
     final controller = Get.find<SettingsScreenController>();
     final l10n = context.l10n;
 
-    if (widget.needsCredentials) {
-      final serverUrl = widget.buildServerUrl();
-      if (serverUrl.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.serverUrlRequired)),
-        );
-        return;
-      }
-      if (widget.existing != null) {
-        controller.updateServer(
-          widget.existing!.id,
-          serverUrl: serverUrl,
-          username: widget.usernameController.text,
-          password: widget.passwordController.text,
-        );
-      } else {
-        controller.addServerWithCredentials(
-          widget.serverType,
-          serverUrl: serverUrl,
-          username: widget.usernameController.text,
-          password: widget.passwordController.text,
-        );
-      }
-    } else {
+    if (!widget.needsCredentials) {
       if (widget.existing != null) {
         controller.updateServer(widget.existing!.id);
       } else {
         controller.addServerWithCredentials(widget.serverType);
       }
+      Navigator.of(context).pop();
+      return;
     }
+    final serverUrl = widget.buildServerUrl();
+    if (serverUrl.isEmpty) {
+      _showTvError(l10n.serverUrlRequired);
+      return;
+    }
+    if (widget.serverType != ServerType.doudou) {
+      _saveTv(controller, serverUrl);
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    final username = widget.usernameController.text.trim();
+    final password = widget.passwordController.text;
+    if (username.isEmpty || password.isEmpty) {
+      _showTvError(l10n.credentialsRequired);
+      return;
+    }
+    setState(() => _verifying = true);
+    final verifier = widget.credentialVerifier ?? verifyDoudouServerCredentials;
+    try {
+      await verifier(
+        baseUrl: serverUrl,
+        username: username,
+        password: password,
+      );
+    } on DoudouApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _verifying = false);
+      _showTvError(e.statusCode == 401 ? l10n.invalidCredentials : e.message);
+      return;
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _verifying = false);
+      _showTvError(l10n.connectionFailed);
+      return;
+    }
+    if (!mounted) return;
+    _saveTv(controller, serverUrl);
     Navigator.of(context).pop();
   }
 

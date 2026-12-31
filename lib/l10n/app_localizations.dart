@@ -3514,6 +3514,18 @@ abstract class AppLocalizations {
   /// In en_AU, this message translates to:
   /// **'This server advertises plain HTTP. Use TLS or a trusted private network.'**
   String get serverPlainHttpWarning;
+
+  /// No description provided for @invalidCredentials.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Incorrect username or password'**
+  String get invalidCredentials;
+
+  /// No description provided for @credentialsRequired.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Username and password are required'**
+  String get credentialsRequired;
 }
 
 class _AppLocalizationsDelegate

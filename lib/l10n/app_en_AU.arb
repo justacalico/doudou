@@ -1231,5 +1231,9 @@
   "serverUpdateAvailable": "A server update is available",
   "@serverUpdateAvailable": {},
   "serverPlainHttpWarning": "This server advertises plain HTTP. Use TLS or a trusted private network.",
-  "@serverPlainHttpWarning": {}
+  "@serverPlainHttpWarning": {},
+  "invalidCredentials": "Incorrect username or password",
+  "@invalidCredentials": {},
+  "credentialsRequired": "Username and password are required",
+  "@credentialsRequired": {}
 }

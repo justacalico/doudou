@@ -1757,4 +1757,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get serverPlainHttpWarning => '此服务器使用明文 HTTP。请使用 TLS 或可信的专用网络。';
+
+  @override
+  String get invalidCredentials => '用户名或密码错误';
+
+  @override
+  String get credentialsRequired => '需要输入用户名和密码';
 }
