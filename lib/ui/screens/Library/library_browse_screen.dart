@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import '/ui/constants/doudou_design.dart';
 import '/ui/constants/layout.dart';
+import '/services/server_connectivity_service.dart';
 import '/ui/shell_controller.dart';
 import '/ui/widgets/page_title.dart';
 import '/utils/app_l10n.dart';
@@ -96,6 +97,12 @@ class _LibraryBrowseScreenState extends State<LibraryBrowseScreen> {
             ),
           ),
           Obx(() {
+            final serverReachable =
+                Get.isRegistered<ServerConnectivityService>()
+                    ? Get.find<ServerConnectivityService>()
+                        .serverReachable
+                        .value
+                    : true;
             final albumsCount = Get.isRegistered<LibraryAlbumsController>()
                 ? Get.find<LibraryAlbumsController>().libraryAlbums.length
                 : 0;
@@ -113,12 +120,16 @@ class _LibraryBrowseScreenState extends State<LibraryBrowseScreen> {
                     : 0;
 
             final tabs = <_TabItem>[];
-            if (playlistsCount > 0) {
-              tabs.add(_TabItem(context.l10n.playlists, 3));
+            if (serverReachable) {
+              if (playlistsCount > 0) {
+                tabs.add(_TabItem(context.l10n.playlists, 3));
+              }
+              if (albumsCount > 0) tabs.add(_TabItem(context.l10n.albums, 0));
+              if (songsCount > 0) tabs.add(_TabItem(context.l10n.songs, 1));
+              if (artistsCount > 0) {
+                tabs.add(_TabItem(context.l10n.artists, 2));
+              }
             }
-            if (albumsCount > 0) tabs.add(_TabItem(context.l10n.albums, 0));
-            if (songsCount > 0) tabs.add(_TabItem(context.l10n.songs, 1));
-            if (artistsCount > 0) tabs.add(_TabItem(context.l10n.artists, 2));
             tabs.add(_TabItem(context.l10n.downloads, 4));
 
             if (tabs.isEmpty) {

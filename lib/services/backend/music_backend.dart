@@ -6,6 +6,10 @@ import 'backend_capabilities.dart';
 abstract class MusicBackend {
   BackendCapabilities get capabilities;
 
+  /// Lightweight reachability check used to decide whether server-backed
+  /// pages are usable. Backends without a meaningful probe stay reachable.
+  Future<bool> ping() async => true;
+
   Future<List<Artist>> getLibraryArtists();
   Future<List<Album>> getLibraryAlbums();
   Future<List<Map<String, dynamic>>> getLibrarySongs();

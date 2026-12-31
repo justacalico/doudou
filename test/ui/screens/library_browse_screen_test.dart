@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:doudou/l10n/app_localizations.dart';
 import 'package:doudou/services/library_sync_service.dart';
+import 'package:doudou/services/server_connectivity_service.dart';
 import 'package:doudou/ui/constants/doudou_design.dart';
 import 'package:doudou/ui/screens/Library/library_browse_screen.dart';
 import 'package:doudou/ui/screens/Library/library_controller.dart';
@@ -107,5 +108,40 @@ void main() {
       }),
       findsNothing,
     );
+  });
+
+  testWidgets('only downloads tab is shown when server is unreachable',
+      (tester) async {
+    final connectivity = ServerConnectivityService(
+      probeBackend: (_) async => false,
+    );
+    Get.put(connectivity);
+    await pumpScreen(tester, const Locale('en', 'AU'));
+    expect(connectivity.serverReachable.value, isFalse);
+
+    final topbar = find.byWidgetPredicate((widget) =>
+        widget is SingleChildScrollView &&
+        widget.scrollDirection == Axis.horizontal);
+    final labels = tester
+        .widgetList<Text>(
+            find.descendant(of: topbar, matching: find.byType(Text)))
+        .toList();
+
+    expect(labels.map((t) => t.data).toList(), ['Downloads']);
+    expect(labels.single.style?.fontWeight, FontWeight.w600);
+
+    connectivity.serverReachable.value = true;
+    await tester.pump();
+    await tester.pump();
+
+    final reachableLabels = tester
+        .widgetList<Text>(
+            find.descendant(of: topbar, matching: find.byType(Text)))
+        .toList();
+    expect(reachableLabels.map((t) => t.data).toList(),
+        containsAll(['Playlists', 'Downloads']));
+
+    Get.delete<ServerConnectivityService>(force: true);
+    await tester.pump();
   });
 }

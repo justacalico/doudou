@@ -11,6 +11,7 @@ import '/ui/screens/Search/search_screen_controller.dart';
 import '/services/doudou_auth_flow_service.dart';
 import '/services/downloader.dart';
 import '/services/library_sync_service.dart';
+import '/services/server_connectivity_service.dart';
 import '/services/mcp_server_service.dart';
 import '/services/piped_service.dart';
 import '/services/playback_diagnostics_service.dart';
@@ -165,6 +166,7 @@ Future<void> startApplicationServices() async {
   Get.lazyPut(() => SettingsScreenController(), fenix: true);
   Get.lazyPut(() => Downloader(), fenix: true);
   Get.lazyPut(() => LibrarySyncService(), fenix: true);
+  Get.put(ServerConnectivityService(), permanent: true);
   Get.lazyPut(() => SearchScreenController(), fenix: true);
   if (GetPlatform.isAndroid) {
     // Register TvService first so it's available even if other services fail

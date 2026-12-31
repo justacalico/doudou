@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 
@@ -17,6 +18,21 @@ class YouTubeMusicBackend extends MusicBackend {
 
   @override
   BackendCapabilities get capabilities => BackendCapabilities.youtubeMusic;
+
+  @override
+  Future<bool> ping() async {
+    try {
+      await Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(seconds: 5),
+      )).get<void>('https://music.youtube.com/');
+      return true;
+    } on DioException catch (e) {
+      return e.response != null;
+    } catch (_) {
+      return false;
+    }
+  }
 
   @override
   Future<dynamic> getHome({int limit = 4}) =>

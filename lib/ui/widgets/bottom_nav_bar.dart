@@ -6,6 +6,7 @@ import 'package:doudou/ui/design/doudou_colors.dart';
 import 'package:doudou/ui/design/doudou_motion.dart';
 import 'package:doudou/ui/design/doudou_tokens.dart';
 import 'package:doudou/ui/player/components/mini_player.dart';
+import 'package:doudou/services/server_connectivity_service.dart';
 import 'package:doudou/ui/player/player_controller.dart';
 import 'package:doudou/ui/screens/Home/home_screen_controller.dart';
 
@@ -32,6 +33,9 @@ class _BottomNavBarState extends State<BottomNavBar> {
       final safeIdx = idx.clamp(0, 3);
       final items = _navItems(context);
       final bottomPadding = MediaQuery.of(context).padding.bottom;
+      final reachable = Get.isRegistered<ServerConnectivityService>()
+          ? Get.find<ServerConnectivityService>().serverReachable.value
+          : true;
 
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -88,16 +92,24 @@ class _BottomNavBarState extends State<BottomNavBar> {
                                 final selected = index == safeIdx;
                                 final hovered = _hoveredIndex == index;
                                 final item = items[index];
-                                final iconColor = selected
-                                    ? c.accentPrimary
-                                    : (hovered
-                                        ? c.textSecondary
-                                        : c.textTertiary);
-                                final labelColor = selected
-                                    ? c.accentPrimary
-                                    : (hovered
-                                        ? c.textSecondary
-                                        : c.textTertiary);
+                                final enabled = reachable ||
+                                    !ServerConnectivityService.isGreyedTab(
+                                        index,
+                                        useBottomNav: true);
+                                final iconColor = !enabled
+                                    ? c.textTertiary.withValues(alpha: 0.35)
+                                    : selected
+                                        ? c.accentPrimary
+                                        : (hovered
+                                            ? c.textSecondary
+                                            : c.textTertiary);
+                                final labelColor = !enabled
+                                    ? c.textTertiary.withValues(alpha: 0.35)
+                                    : selected
+                                        ? c.accentPrimary
+                                        : (hovered
+                                            ? c.textSecondary
+                                            : c.textTertiary);
 
                                 return Expanded(
                                   child: MouseRegion(
@@ -111,6 +123,7 @@ class _BottomNavBarState extends State<BottomNavBar> {
                                     child: GestureDetector(
                                       behavior: HitTestBehavior.opaque,
                                       onTap: () {
+                                        if (!enabled) return;
                                         if (index == safeIdx) return;
                                         HapticFeedback.selectionClick();
                                         homeScreenController

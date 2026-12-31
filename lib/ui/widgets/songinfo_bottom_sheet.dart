@@ -29,6 +29,11 @@ import '../shell_controller.dart';
 import 'song_download_btn.dart';
 import 'image_widget.dart';
 import 'song_info_dialog.dart';
+import '/services/server_connectivity_service.dart';
+
+bool _serverReachable() => Get.isRegistered<ServerConnectivityService>()
+    ? Get.find<ServerConnectivityService>().serverReachable.value
+    : true;
 
 class SongInfoBottomSheet extends StatelessWidget {
   const SongInfoBottomSheet(this.song,
@@ -219,21 +224,28 @@ class SongInfoBottomSheet extends StatelessWidget {
                     },
                   ),
             song.extras!['album'] != null
-                ? ListTile(
-                    visualDensity: const VisualDensity(vertical: -1),
-                    leading: const Icon(Icons.album),
-                    title: Text(context.l10n.goToAlbum),
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      if (calledFromPlayer) {
-                        playerController.playerPanelController.close();
-                      }
-                      if (calledFromQueue) {
-                        playerController.playerPanelController.close();
-                      }
-                      _openAlbum(context);
-                    },
-                  )
+                ? Builder(builder: (context) {
+                    final reachable = _serverReachable();
+                    return ListTile(
+                      visualDensity: const VisualDensity(vertical: -1),
+                      leading: Icon(Icons.album,
+                          color: reachable ? null : Theme.of(context).disabledColor),
+                      enabled: reachable,
+                      title: Text(context.l10n.goToAlbum),
+                      onTap: reachable
+                          ? () {
+                              Navigator.of(context).pop();
+                              if (calledFromPlayer) {
+                                playerController.playerPanelController.close();
+                              }
+                              if (calledFromQueue) {
+                                playerController.playerPanelController.close();
+                              }
+                              _openAlbum(context);
+                            }
+                          : null,
+                    );
+                  })
                 : const SizedBox.shrink(),
             ...artistWidgetList(song, context),
             playlist != null &&
@@ -381,45 +393,54 @@ class SongInfoBottomSheet extends StatelessWidget {
     }
     return artistList.isNotEmpty
         ? artistList
-            .map((e) => ListTile(
-                  onTap: () async {
-                    Navigator.of(context).pop();
-                    if (calledFromPlayer) {
-                      Get.find<PlayerController>()
-                          .playerPanelController
-                          .close();
-                    }
-                    if (calledFromQueue) {
-                      final playerController = Get.find<PlayerController>();
-                      playerController.playerPanelController.close();
-                    }
-                    final artistId = e['id']?.toString();
-                    if (artistId != null && artistId.trim().isNotEmpty) {
-                      await ScreenNavigationSetup.openContentRouteSmart(
-                          ScreenNavigationSetup.artistScreen,
-                          arguments: [true, artistId]);
-                      return;
-                    }
+            .map((e) {
+              final reachable = _serverReachable();
+              return ListTile(
+                  onTap: !reachable
+                      ? null
+                      : () async {
+                          Navigator.of(context).pop();
+                          if (calledFromPlayer) {
+                            Get.find<PlayerController>()
+                                .playerPanelController
+                                .close();
+                          }
+                          if (calledFromQueue) {
+                            final playerController =
+                                Get.find<PlayerController>();
+                            playerController.playerPanelController.close();
+                          }
+                          final artistId = e['id']?.toString();
+                          if (artistId != null && artistId.trim().isNotEmpty) {
+                            await ScreenNavigationSetup.openContentRouteSmart(
+                                ScreenNavigationSetup.artistScreen,
+                                arguments: [true, artistId]);
+                            return;
+                          }
 
-                    final matched =
-                        _matchArtistByName(e['name']?.toString() ?? '');
-                    if (matched != null) {
-                      await ScreenNavigationSetup.openContentRouteSmart(
-                          ScreenNavigationSetup.artistScreen,
-                          arguments: [false, matched]);
-                      return;
-                    }
+                          final matched =
+                              _matchArtistByName(e['name']?.toString() ?? '');
+                          if (matched != null) {
+                            await ScreenNavigationSetup.openContentRouteSmart(
+                                ScreenNavigationSetup.artistScreen,
+                                arguments: [false, matched]);
+                            return;
+                          }
 
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      snackbar(context, context.l10n.operationFailed,
-                          size: SnackBarSize.MEDIUM),
-                    );
-                  },
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            snackbar(context, context.l10n.operationFailed,
+                                size: SnackBarSize.MEDIUM),
+                          );
+                        },
+                  enabled: reachable,
                   tileColor: Colors.transparent,
-                  leading: const Icon(Icons.person),
+                  leading: Icon(Icons.person,
+                      color:
+                          reachable ? null : Theme.of(context).disabledColor),
                   title: Text("${context.l10n.viewArtist} (${e['name']})"),
-                ))
+              );
+            })
             .toList()
         : [const SizedBox.shrink()];
   }

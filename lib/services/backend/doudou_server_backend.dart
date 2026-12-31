@@ -72,6 +72,16 @@ class DoudouServerBackend extends MusicBackend {
 
   String get _sessionKey => '${client.baseUrl}:${server.username ?? ''}';
 
+  @override
+  Future<bool> ping() async {
+    try {
+      await client.meta();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _ensureSession() {
     final running = _sessionTail;
     if (running != null) return running;
