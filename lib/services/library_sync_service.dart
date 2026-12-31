@@ -9,11 +9,39 @@ import '/models/artist.dart';
 import '/models/media_item_builder.dart';
 import '/models/playlist.dart';
 import '/models/server.dart';
+import '/services/backend/doudou_server_backend.dart';
+import '/services/doudou_api/models.dart';
 import '/ui/screens/Settings/settings_screen_controller.dart';
 import '/utils/helper.dart';
 import '/utils/server_storage.dart';
 
 enum LibraryKind { songs, playlists, albums, artists }
+
+Duration doudouEventsReconnectDelay(int attempt) {
+  final shift = attempt.clamp(1, 6) - 1;
+  return Duration(seconds: 5 << shift);
+}
+
+Duration librarySyncFailureRetryDelay(int consecutiveFailures) {
+  final shift = consecutiveFailures.clamp(1, 3) - 1;
+  return Duration(seconds: 15 << shift);
+}
+
+Set<LibraryKind> libraryKindsForServerEvent(String eventName) {
+  switch (eventName) {
+    case 'favorites':
+      return {LibraryKind.songs};
+    case 'playlists':
+      return {LibraryKind.playlists};
+    case 'library':
+    case 'backends':
+    case 'server_settings':
+    case 'resync':
+      return LibraryKind.values.toSet();
+    default:
+      return {};
+  }
+}
 
 class LibrarySyncService extends GetxService {
   static const Duration _syncInterval = Duration(minutes: 30);
@@ -31,7 +59,13 @@ class LibrarySyncService extends GetxService {
   final lastErrorByKind = <LibraryKind, String>{}.obs;
 
   Timer? _timer;
+  Timer? _eventsReconnectTimer;
+  StreamSubscription<DoudouServerEvent>? _eventsSub;
+  int _eventsGeneration = 0;
+  int _eventsReconnectAttempts = 0;
   final _syncInProgressByKind = <LibraryKind, bool>{};
+  final _consecutiveFailuresByKind = <LibraryKind, int>{};
+  final _lastFailureMsByKind = <LibraryKind, int>{};
   late final Worker _activeServerWorker;
 
   @override
@@ -43,15 +77,19 @@ class LibrarySyncService extends GetxService {
       (_) {
         _loadCurrentServerSyncMeta();
         maybeSyncIfStale();
+        restartDoudouEventStream();
       },
     );
     _loadCurrentServerSyncMeta();
     _startPeriodicSync();
+    restartDoudouEventStream();
   }
 
   @override
   void onClose() {
     _timer?.cancel();
+    _eventsReconnectTimer?.cancel();
+    unawaited(_eventsSub?.cancel());
     _activeServerWorker.dispose();
     super.onClose();
   }
@@ -63,6 +101,71 @@ class LibrarySyncService extends GetxService {
       lastSuccessMsByKind[kind] = null;
       lastErrorByKind[kind] = '';
       _syncInProgressByKind[kind] = false;
+    }
+  }
+
+  void restartDoudouEventStream() {
+    final generation = ++_eventsGeneration;
+    _eventsReconnectTimer?.cancel();
+    unawaited(_eventsSub?.cancel());
+    _eventsSub = null;
+    final settings = Get.find<SettingsScreenController>();
+    final server = settings.activeServer;
+    if (server == null || server.type != ServerType.doudou) return;
+    final backend = settings.backendForServer(server);
+    if (backend is! DoudouServerBackend) return;
+    unawaited(() async {
+      final metaBox = await _openMetaBox(server.id);
+      final since = metaBox.get('doudouEventsSince');
+      final stream = backend.events(since: since is int ? since : 0);
+      if (generation != _eventsGeneration) return;
+      _eventsSub = stream.listen(
+        (event) => unawaited(_handleDoudouEvent(server.id, event)),
+        onError: (Object e) {
+          if (generation != _eventsGeneration) return;
+          if (_eventsReconnectAttempts == 0) {
+            printWarning(
+                '[RECOVERABLE][opId=librarySync.doudouEvents] Doudou event stream failed: $e');
+          }
+          _scheduleDoudouEventReconnect(generation);
+        },
+        onDone: () {
+          if (generation != _eventsGeneration) return;
+          _scheduleDoudouEventReconnect(generation);
+        },
+        cancelOnError: true,
+      );
+    }());
+  }
+
+  void _scheduleDoudouEventReconnect(int generation) {
+    if (generation != _eventsGeneration) return;
+    if (Get.find<SettingsScreenController>().activeServer?.type !=
+        ServerType.doudou) {
+      return;
+    }
+    _eventsReconnectTimer?.cancel();
+    _eventsReconnectAttempts++;
+    final delay = doudouEventsReconnectDelay(_eventsReconnectAttempts);
+    _eventsReconnectTimer = Timer(delay, restartDoudouEventStream);
+  }
+
+  Future<void> _handleDoudouEvent(int serverId, DoudouServerEvent event) async {
+    if (Get.find<SettingsScreenController>().activeServer?.id != serverId) {
+      return;
+    }
+    final revision = int.tryParse(event.id ?? '') ?? event.revision;
+    if (revision != null) {
+      final metaBox = await _openMetaBox(serverId);
+      await metaBox.put('doudouEventsSince', revision);
+    }
+    if (event.name == 'ready') {
+      _eventsReconnectAttempts = 0;
+      unawaited(maybeSyncAllIfStale());
+      return;
+    }
+    for (final kind in libraryKindsForServerEvent(event.name)) {
+      unawaited(syncKind(kind, force: true));
     }
   }
 
@@ -128,6 +231,16 @@ class LibrarySyncService extends GetxService {
     final server = settings.activeServer;
     if (server == null || server.type == ServerType.youtubeMusic) return;
 
+    final failures = _consecutiveFailuresByKind[kind] ?? 0;
+    if (failures > 0) {
+      final lastFailureMs = _lastFailureMsByKind[kind] ?? 0;
+      final elapsed =
+          DateTime.now().millisecondsSinceEpoch - lastFailureMs;
+      if (elapsed < librarySyncFailureRetryDelay(failures).inMilliseconds) {
+        return;
+      }
+    }
+
     _syncInProgressByKind[kind] = true;
     isSyncingByKind[kind] = true;
     _updateAggregateStatus();
@@ -188,13 +301,19 @@ class LibrarySyncService extends GetxService {
 
       lastSuccessMsByKind[kind] = successTs;
       lastErrorByKind[kind] = '';
+      _consecutiveFailuresByKind[kind] = 0;
       syncVersionByKind[kind] = (syncVersionByKind[kind] ?? 0) + 1;
       syncVersion.value++;
     } catch (e) {
       final metaBox = await _openMetaBox(server.id);
       await metaBox.put(_metaKey(kind, 'lastError'), e.toString());
       lastErrorByKind[kind] = e.toString();
-      printERROR('Library ${kind.name} sync failed: $e');
+      final streak = (_consecutiveFailuresByKind[kind] ?? 0) + 1;
+      _consecutiveFailuresByKind[kind] = streak;
+      _lastFailureMsByKind[kind] = DateTime.now().millisecondsSinceEpoch;
+      if (streak == 1) {
+        printERROR('Library ${kind.name} sync failed: $e');
+      }
     } finally {
       _syncInProgressByKind[kind] = false;
       isSyncingByKind[kind] = false;
@@ -262,6 +381,38 @@ class LibrarySyncService extends GetxService {
         .toList();
   }
 
+  Future<void> cachePlaylistSongs(
+    int serverId,
+    String playlistId,
+    List<MediaItem> songs,
+  ) async {
+    final box = await _openCacheBox(
+      serverPlaylistSongsCacheBoxName(serverId, playlistId),
+    );
+    await _replaceBoxValues(
+      box,
+      songs.map(MediaItemBuilder.toJson).toList(),
+    );
+  }
+
+  Future<List<MediaItem>?> getCachedPlaylistSongs(
+    int serverId,
+    String playlistId,
+  ) async {
+    final boxName = serverPlaylistSongsCacheBoxName(serverId, playlistId);
+    if (!await Hive.boxExists(boxName)) return null;
+    final box = await _openCacheBox(boxName);
+    final songs = <MediaItem>[];
+    for (final item in box.values) {
+      if (item is! Map) continue;
+      final song = MediaItemBuilder.fromJson(Map<dynamic, dynamic>.from(item));
+      if (song.id.isNotEmpty || song.title.isNotEmpty) {
+        songs.add(song);
+      }
+    }
+    return songs;
+  }
+
   Future<List<Playlist>> getCachedPlaylists(int serverId) async {
     final box = await _openCacheBox(libraryPlaylistsCacheBoxName(serverId));
     return box.values
@@ -271,6 +422,8 @@ class LibrarySyncService extends GetxService {
   }
 
   Future<void> _loadCurrentServerSyncMeta() async {
+    _consecutiveFailuresByKind.clear();
+    _lastFailureMsByKind.clear();
     final settings = Get.find<SettingsScreenController>();
     final server = settings.activeServer;
     if (server == null || server.type == ServerType.youtubeMusic) {

@@ -547,6 +547,17 @@ class PlexService {
     return {'X-Plex-Token': token, 'Accept': 'application/json'};
   }
 
+  Future<bool> ping() async {
+    final url = _serverUrl;
+    if (url == null || url.isEmpty) return false;
+    try {
+      final response = await _dio.get<void>('$url/identity');
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Auth headers for media requests to this server. Stream urls omit the
   /// token parameter so urls persisted in caches or synced to other devices
   /// never carry credentials; every fetcher must send these headers instead.

@@ -1,4 +1,3 @@
-import '/services/server_sync_service.dart';
 import 'package:audio_service/audio_service.dart';
 import '/utils/app_l10n.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +16,7 @@ import '/models/server.dart';
 import '/utils/helper.dart';
 import '/utils/server_storage.dart';
 import '/services/piped_service.dart';
+import '/services/library_activity.dart';
 import '/ui/widgets/sleep_timer_bottom_sheet.dart';
 import '/ui/player/player_controller.dart';
 import '../screens/Library/library_controller.dart';
@@ -29,6 +29,11 @@ import '../shell_controller.dart';
 import 'song_download_btn.dart';
 import 'image_widget.dart';
 import 'song_info_dialog.dart';
+import '/services/server_connectivity_service.dart';
+
+bool _serverReachable() => Get.isRegistered<ServerConnectivityService>()
+    ? Get.find<ServerConnectivityService>().serverReachable.value
+    : true;
 
 class SongInfoBottomSheet extends StatelessWidget {
   const SongInfoBottomSheet(this.song,
@@ -219,27 +224,33 @@ class SongInfoBottomSheet extends StatelessWidget {
                     },
                   ),
             song.extras!['album'] != null
-                ? ListTile(
-                    visualDensity: const VisualDensity(vertical: -1),
-                    leading: const Icon(Icons.album),
-                    title: Text(context.l10n.goToAlbum),
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      if (calledFromPlayer) {
-                        playerController.playerPanelController.close();
-                      }
-                      if (calledFromQueue) {
-                        playerController.playerPanelController.close();
-                      }
-                      _openAlbum(context);
-                    },
-                  )
+                ? Builder(builder: (context) {
+                    final reachable = _serverReachable();
+                    return ListTile(
+                      visualDensity: const VisualDensity(vertical: -1),
+                      leading: Icon(Icons.album,
+                          color: reachable ? null : Theme.of(context).disabledColor),
+                      enabled: reachable,
+                      title: Text(context.l10n.goToAlbum),
+                      onTap: reachable
+                          ? () {
+                              Navigator.of(context).pop();
+                              if (calledFromPlayer) {
+                                playerController.playerPanelController.close();
+                              }
+                              if (calledFromQueue) {
+                                playerController.playerPanelController.close();
+                              }
+                              _openAlbum(context);
+                            }
+                          : null,
+                    );
+                  })
                 : const SizedBox.shrink(),
             ...artistWidgetList(song, context),
-            (playlist != null &&
-                        !playlist!.isCloudPlaylist &&
-                        !(playlist!.playlistId == "LIBRP")) ||
-                    (playlist != null && playlist!.isPipedPlaylist)
+            playlist != null &&
+                    playlist!.supportsItemRemoval &&
+                    playlist!.playlistId != "LIBRP"
                 ? ListTile(
                     visualDensity: const VisualDensity(vertical: -1),
                     leading: const Icon(Icons.delete),
@@ -251,8 +262,10 @@ class SongInfoBottomSheet extends StatelessWidget {
                       songInfoController
                           .removeSongFromPlaylist(song, playlist!)
                           .whenComplete(() => ScaffoldMessenger.of(Get.context!)
-                              .showSnackBar(snackbar(Get.context!,
-                                  Get.context!.l10n.removedFrom(playlist!.title),
+                              .showSnackBar(snackbar(
+                                  Get.context!,
+                                  Get.context!.l10n
+                                      .removedFrom(playlist!.title),
                                   size: SnackBarSize.MEDIUM)));
                     },
                   )
@@ -380,45 +393,54 @@ class SongInfoBottomSheet extends StatelessWidget {
     }
     return artistList.isNotEmpty
         ? artistList
-            .map((e) => ListTile(
-                  onTap: () async {
-                    Navigator.of(context).pop();
-                    if (calledFromPlayer) {
-                      Get.find<PlayerController>()
-                          .playerPanelController
-                          .close();
-                    }
-                    if (calledFromQueue) {
-                      final playerController = Get.find<PlayerController>();
-                      playerController.playerPanelController.close();
-                    }
-                    final artistId = e['id']?.toString();
-                    if (artistId != null && artistId.trim().isNotEmpty) {
-                      await ScreenNavigationSetup.openContentRouteSmart(
-                          ScreenNavigationSetup.artistScreen,
-                          arguments: [true, artistId]);
-                      return;
-                    }
+            .map((e) {
+              final reachable = _serverReachable();
+              return ListTile(
+                  onTap: !reachable
+                      ? null
+                      : () async {
+                          Navigator.of(context).pop();
+                          if (calledFromPlayer) {
+                            Get.find<PlayerController>()
+                                .playerPanelController
+                                .close();
+                          }
+                          if (calledFromQueue) {
+                            final playerController =
+                                Get.find<PlayerController>();
+                            playerController.playerPanelController.close();
+                          }
+                          final artistId = e['id']?.toString();
+                          if (artistId != null && artistId.trim().isNotEmpty) {
+                            await ScreenNavigationSetup.openContentRouteSmart(
+                                ScreenNavigationSetup.artistScreen,
+                                arguments: [true, artistId]);
+                            return;
+                          }
 
-                    final matched =
-                        _matchArtistByName(e['name']?.toString() ?? '');
-                    if (matched != null) {
-                      await ScreenNavigationSetup.openContentRouteSmart(
-                          ScreenNavigationSetup.artistScreen,
-                          arguments: [false, matched]);
-                      return;
-                    }
+                          final matched =
+                              _matchArtistByName(e['name']?.toString() ?? '');
+                          if (matched != null) {
+                            await ScreenNavigationSetup.openContentRouteSmart(
+                                ScreenNavigationSetup.artistScreen,
+                                arguments: [false, matched]);
+                            return;
+                          }
 
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      snackbar(context, context.l10n.operationFailed,
-                          size: SnackBarSize.MEDIUM),
-                    );
-                  },
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            snackbar(context, context.l10n.operationFailed,
+                                size: SnackBarSize.MEDIUM),
+                          );
+                        },
+                  enabled: reachable,
                   tileColor: Colors.transparent,
-                  leading: const Icon(Icons.person),
+                  leading: Icon(Icons.person,
+                      color:
+                          reachable ? null : Theme.of(context).disabledColor),
                   title: Text("${context.l10n.viewArtist} (${e['name']})"),
-                ))
+              );
+            })
             .toList()
         : [const SizedBox.shrink()];
   }
@@ -435,13 +457,13 @@ class SongInfoController extends GetxController
     _setInitStatus(song);
   }
   _setInitStatus(MediaItem song) async {
-    isDownloaded.value = Hive.box(songDownloadsBoxName(currentServerId())).containsKey(song.id);
+    isDownloaded.value =
+        Hive.box(songDownloadsBoxName(currentServerId())).containsKey(song.id);
 
     final settings = Get.find<SettingsScreenController>();
     final isYouTube = settings.activeServer?.type == ServerType.youtubeMusic;
 
     if (isYouTube) {
-      await pullLibraryBoxes({libFavBoxName(currentServerId())});
       final favBox = await Hive.openBox(libFavBoxName(currentServerId()));
       isCurrentSongFav.value = favBox.containsKey(song.id);
     } else {
@@ -512,24 +534,39 @@ class SongInfoController extends GetxController
 
 mixin RemoveSongFromPlaylistMixin {
   Future<void> removeSongFromPlaylist(MediaItem item, Playlist playlist) async {
-    final box = await Hive.openBox(playlist.playlistId);
-    //Library songs case
-    if (playlist.playlistId == "SongsCache") {
-      if (!box.containsKey(item.id)) {
-        Hive.box(songDownloadsBoxName(currentServerId())).delete(item.id);
+    Box? box;
+    if (playlist.playlistId == 'LIBFAV' &&
+        serverOwnsLibraryFavorites(Get.find<SettingsScreenController>())) {
+      await Get.find<SettingsScreenController>()
+          .currentBackend
+          .setSongFavorite(item.id, false);
+    } else if (playlist.isMutable) {
+      final removed = await Get.find<SettingsScreenController>()
+          .currentBackend
+          .removeFromPlaylist(playlist.playlistId, [item.id]);
+      if (!removed) {
+        throw StateError('The server did not remove the playlist item');
+      }
+    } else if (!playlist.isPipedPlaylist) {
+      box = await Hive.openBox(playlist.playlistId);
+      //Library songs case
+      if (playlist.playlistId == "SongsCache") {
+        if (!box.containsKey(item.id)) {
+          Hive.box(songDownloadsBoxName(currentServerId())).delete(item.id);
+          Get.find<LibrarySongsController>().removeSong(item, true);
+        } else {
+          Get.find<LibrarySongsController>().removeSong(item, false);
+          box.delete(item.id);
+        }
+      } else if (playlist.playlistId == "SongDownloads") {
+        box.delete(item.id);
         Get.find<LibrarySongsController>().removeSong(item, true);
       } else {
-        Get.find<LibrarySongsController>().removeSong(item, false);
-        box.delete(item.id);
+        //Other playlist song case
+        final index =
+            box.values.toList().indexWhere((ele) => ele['videoId'] == item.id);
+        await box.deleteAt(index);
       }
-    } else if (playlist.playlistId == "SongDownloads") {
-      box.delete(item.id);
-      Get.find<LibrarySongsController>().removeSong(item, true);
-    } else if (!playlist.isPipedPlaylist) {
-      //Other playlist song case
-      final index =
-          box.values.toList().indexWhere((ele) => ele['videoId'] == item.id);
-      await box.deleteAt(index);
     }
 
     // this try catch block is to handle the case when song is removed from libsongs sections
@@ -560,10 +597,6 @@ mixin RemoveSongFromPlaylistMixin {
       printERROR("Some Error in removeSongFromPlaylist (might irrelavant): $e");
     }
 
-    if (playlist.playlistId == "SongDownloads" ||
-        playlist.playlistId == "SongsCache") {
-      return;
-    }
-    box.close();
+    await box?.close();
   }
 }

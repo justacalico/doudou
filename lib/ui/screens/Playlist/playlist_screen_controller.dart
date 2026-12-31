@@ -1,4 +1,3 @@
-import '/services/server_sync_service.dart';
 import 'dart:convert';
 import '/utils/app_l10n.dart';
 import 'dart:io';
@@ -12,6 +11,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:doudou/models/thumbnail.dart';
 import 'package:doudou/services/export_service.dart';
 import 'package:doudou/services/permission_service.dart';
+import 'package:doudou/services/library_sync_service.dart';
 import 'package:doudou/ui/widgets/snackbar.dart';
 import 'package:doudou/utils/helper.dart';
 import 'package:hive/hive.dart';
@@ -66,8 +66,9 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
     _scaleAnimation =
         Tween<double>(begin: 0, end: 1.0).animate(animationController);
 
-    _heightAnimation =
-        Tween<double>(begin: 10.0, end: 75.0).animate(CurvedAnimation(parent: animationController, curve: Curves.easeOutBack));
+    _heightAnimation = Tween<double>(begin: 10.0, end: 75.0).animate(
+        CurvedAnimation(
+            parent: animationController, curve: Curves.easeOutBack));
 
     final args = Get.arguments as List;
     final Playlist? playlist = args[0];
@@ -79,7 +80,8 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
 
   ///Fetches playlist details from the service
   @override
-  void fetchPlaylistDetails(Playlist? playlist_, String playlistId) async {
+  Future<void> fetchPlaylistDetails(
+      Playlist? playlist_, String playlistId) async {
     final isIdOnly = playlist_ == null;
     final isPipedPlaylist = playlist_?.isPipedPlaylist ?? false;
     isDefaultPlaylist.value = (playlistId == "SongDownloads" ||
@@ -88,10 +90,29 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
         playlistId == "LIBFAV");
     isContentFetched.value = false;
 
+    final settings = Get.find<SettingsScreenController>();
+    if ((playlistId == 'LIBFAV' || playlistId == 'LIBRP') &&
+        settings.activeServer?.type == ServerType.doudou) {
+      if (!isIdOnly) {
+        playlist.value = playlist_;
+        _animationController.forward();
+      }
+      try {
+        await _fetchServerActivityPlaylist(playlistId);
+      } catch (e) {
+        printERROR("Error fetching server library playlist: $e");
+      }
+      isContentFetched.value = true;
+
+      Future.delayed(
+          const Duration(seconds: 1), () => _updatePlaylistThumbSongBased());
+
+      return;
+    }
+
     if (!isIdOnly && !playlist_.isCloudPlaylist) {
       playlist.value = playlist_;
       _animationController.forward();
-      await pullLibraryBoxes({playlistSongsBoxName(playlistId)});
       await fetchSongsfromDatabase(playlistSongsBoxName(playlistId));
       isContentFetched.value = true;
 
@@ -108,8 +129,6 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
 
     try {
       if (await checkIfAddedToLibrary(playlistId)) {
-        await pullLibraryBoxes(
-            {'LibraryPlaylists', playlistSongsBoxName(playlistId)});
         final songsBox = await Hive.openBox(playlistSongsBoxName(playlistId));
         if (songsBox.values.isEmpty) {
           await _fetchSongOnline(playlistId, isIdOnly, isPipedPlaylist);
@@ -122,10 +141,43 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
       }
       isContentFetched.value = true;
     } catch (e) {
-      // Handle any errors that occur during the fetch
+      final settings = Get.find<SettingsScreenController>();
+      if (settings.activeServer?.type != ServerType.youtubeMusic &&
+          Get.isRegistered<LibrarySyncService>()) {
+        final cached = await Get.find<LibrarySyncService>()
+            .getCachedPlaylistSongs(currentServerId(), playlistId);
+        if (cached != null) {
+          songList.value = cached;
+          await checkDownloadStatus();
+          isContentFetched.value = true;
+          return;
+        }
+      }
       printERROR("Error fetching playlist details: $e");
       isContentFetched.value = true;
     }
+  }
+
+  Future<void> _fetchServerActivityPlaylist(String playlistId) async {
+    final settings = Get.find<SettingsScreenController>();
+    final sync = Get.find<LibrarySyncService>();
+    try {
+      final tracks = playlistId == 'LIBFAV'
+          ? await settings.currentBackend.getFavoriteSongs()
+          : await settings.currentBackend.getHistorySongs();
+      songList.value = tracks
+          .map<MediaItem?>((item) => MediaItemBuilder.fromJson(item))
+          .whereType<MediaItem>()
+          .toList();
+      await sync.cachePlaylistSongs(
+          currentServerId(), playlistId, songList.toList());
+    } catch (_) {
+      final cached =
+          await sync.getCachedPlaylistSongs(currentServerId(), playlistId);
+      if (cached == null) rethrow;
+      songList.value = cached;
+    }
+    await checkDownloadStatus();
   }
 
   Future<void> _fetchSongOnline(
@@ -154,13 +206,16 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
     }
 
     final backend = settings.currentBackend;
-    final content =
-        await backend.getPlaylistOrAlbumSongs(playlistId: id);
+    final content = await backend.getPlaylistOrAlbumSongs(playlistId: id);
     final tracks = (content['tracks'] as List?) ?? [];
     songList.value = tracks
         .map<MediaItem?>((item) => MediaItemBuilder.fromJson(item))
         .whereType<MediaItem>()
         .toList();
+    if (Get.isRegistered<LibrarySyncService>()) {
+      await Get.find<LibrarySyncService>()
+          .cachePlaylistSongs(currentServerId(), id, songList.toList());
+    }
     await checkDownloadStatus();
   }
 
@@ -191,8 +246,8 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
     final key = libraryPlaylistKey(currentServerId(), id);
     isAddedToLibrary.value = box.containsKey(key);
     if (isAddedToLibrary.value) {
-      playlist.value = Playlist.fromJson(
-          Map<dynamic, dynamic>.from(box.get(key) as Map));
+      playlist.value =
+          Playlist.fromJson(Map<dynamic, dynamic>.from(box.get(key) as Map));
     }
     await box.close();
     return isAddedToLibrary.value;
@@ -305,7 +360,8 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
   }
 
   @override
-  void fetchAlbumDetails(Album? album_,String albumId) {} // Not used in this class
+  void fetchAlbumDetails(
+      Album? album_, String albumId) {} // Not used in this class
 
   /// This function updates the local playlist thumbnail based on the first song's thumbnail
   void _updatePlaylistThumbSongBased() {
@@ -389,8 +445,7 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
           Get.back();
         }
         if (saved != null && context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(snackbar(
-              context,
+          ScaffoldMessenger.of(context).showSnackBar(snackbar(context,
               "${l10n.playlistExportedMsg}: ${ExportService.locationLabel(saved)}",
               size: SnackBarSize.MEDIUM));
         }
@@ -438,7 +493,7 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
       }
 
       printERROR("Error exporting playlist: $e");
-      
+
       String errorMsg = l10n.exportError;
       if (e is FileSystemException) {
         if (e.osError?.errorCode == 13) {
@@ -499,8 +554,7 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
           Get.back();
         }
         if (saved != null && context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(snackbar(
-              context,
+          ScaffoldMessenger.of(context).showSnackBar(snackbar(context,
               "${l10n.playlistExportedMsg}: ${ExportService.locationLabel(saved)}",
               size: SnackBarSize.MEDIUM));
         }
@@ -548,7 +602,7 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
       }
 
       printERROR("Error exporting playlist to CSV: $e");
-      
+
       String errorMsg = l10n.exportError;
       if (e is FileSystemException) {
         if (e.osError?.errorCode == 13) {
@@ -572,58 +626,64 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
 
   String _generateCsvContent() {
     final buffer = StringBuffer();
-    
+
     // CSV Header
-    buffer.writeln('PlaylistBrowseId,PlaylistName,MediaId,Title,Artists,Duration,ThumbnailUrl,AlbumId,AlbumTitle,ArtistIds');
-    
+    buffer.writeln(
+        'PlaylistBrowseId,PlaylistName,MediaId,Title,Artists,Duration,ThumbnailUrl,AlbumId,AlbumTitle,ArtistIds');
+
     // CSV Rows - one for each song
     for (final song in songList) {
       // Keep playlistBrowseId blank for offline/piped playlists
-      final playlistBrowseId = (!playlist.value.isCloudPlaylist || playlist.value.isPipedPlaylist)
-          ? ''
-          : _escapeCsvField(playlist.value.playlistId);
+      final playlistBrowseId =
+          (!playlist.value.isCloudPlaylist || playlist.value.isPipedPlaylist)
+              ? ''
+              : _escapeCsvField(playlist.value.playlistId);
       final playlistName = _escapeCsvField(playlist.value.title);
       final mediaId = _escapeCsvField(song.id);
       final title = _escapeCsvField(song.title);
-      
+
       // Extract artists as comma-separated string
       final artistsList = song.extras?['artists'] as List?;
       final artists = artistsList != null
           ? _escapeCsvField(artistsList.map((a) => a['name']).join(', '))
           : '';
-      
+
       // Format duration as HH:MM:SS or MM:SS
-      final duration = song.duration != null
-          ? _formatDuration(song.duration!)
-          : '';
-      
+      final duration =
+          song.duration != null ? _formatDuration(song.duration!) : '';
+
       final thumbnailUrl = _escapeCsvField(song.artUri.toString());
-      
+
       // Extract album information
       final albumData = song.extras?['album'] as Map?;
-      final albumId = albumData != null ? _escapeCsvField(albumData['id'] ?? '') : '';
-      final albumTitle = albumData != null ? _escapeCsvField(albumData['name'] ?? '') : '';
-      
+      final albumId =
+          albumData != null ? _escapeCsvField(albumData['id'] ?? '') : '';
+      final albumTitle =
+          albumData != null ? _escapeCsvField(albumData['name'] ?? '') : '';
+
       // Extract all artist IDs (comma-separated)
       final artistIds = artistsList != null && artistsList.isNotEmpty
           ? _escapeCsvField(artistsList.map((a) => a['id'] ?? '').join(','))
           : '';
-      
-      buffer.writeln('$playlistBrowseId,$playlistName,$mediaId,$title,$artists,$duration,$thumbnailUrl,$albumId,$albumTitle,$artistIds');
+
+      buffer.writeln(
+          '$playlistBrowseId,$playlistName,$mediaId,$title,$artists,$duration,$thumbnailUrl,$albumId,$albumTitle,$artistIds');
     }
-    
+
     return buffer.toString();
   }
 
   String _escapeCsvField(String field) {
     // Escape double quotes by doubling them
     String escaped = field.replaceAll('"', '""');
-    
+
     // If field contains comma, newline, or double quote, wrap in quotes
-    if (escaped.contains(',') || escaped.contains('\n') || escaped.contains('"')) {
+    if (escaped.contains(',') ||
+        escaped.contains('\n') ||
+        escaped.contains('"')) {
       escaped = '"$escaped"';
     }
-    
+
     return escaped;
   }
 
@@ -631,7 +691,7 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
     final hours = duration.inHours;
     final minutes = duration.inMinutes.remainder(60);
     final seconds = duration.inSeconds.remainder(60);
-    
+
     if (hours > 0) {
       return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
     } else {
@@ -661,7 +721,8 @@ class PlaylistScreenController extends PlaylistAlbumScreenControllerBase
     try {
       if (Platform.isAndroid) {
         // Android: use app documents directory to comply with scoped storage
-        final appDocDir = await path_provider.getApplicationDocumentsDirectory();
+        final appDocDir =
+            await path_provider.getApplicationDocumentsDirectory();
         directory = Directory('${appDocDir.path}/$appFolderName');
       } else if (Platform.isIOS) {
         // iOS: use Documents directory

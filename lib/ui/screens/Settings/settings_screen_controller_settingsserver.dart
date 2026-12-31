@@ -42,7 +42,7 @@ mixin _SettingsServerMixin on _SettingsScreenControllerBase {
     final idx = servers.indexWhere((s) => s.id == id);
     if (idx < 0) return;
     final s = servers[idx];
-    if (s.isDefault || s.isRemote) return;
+    if (s.isDefault) return;
     servers[idx] = s.copyWith(
       serverUrl: serverUrl ?? s.serverUrl,
       username: username ?? s.username,
@@ -50,11 +50,11 @@ mixin _SettingsServerMixin on _SettingsScreenControllerBase {
           password != null ? (password.isEmpty ? null : password) : s.password,
     );
     _persistServers();
+    invalidateBackendCache();
   }
 
   void removeServer(int id) {
     if (id == SettingsServer.defaultServerId) return;
-    if (allServers.any((s) => s.id == id && s.isRemote)) return;
     servers.removeWhere((s) => s.id == id);
     if (activeServerId.value == id) {
       if (servers.isEmpty) {
@@ -77,15 +77,7 @@ mixin _SettingsServerMixin on _SettingsScreenControllerBase {
     _onActiveServerChanged();
   }
 
-  /// Called when the hosted backend list changes. Cached backends may hold
-  /// stale credentials, and the active server may have vanished.
-  void onRemoteServersChanged() {
-    invalidateBackendCache();
-    ensureActiveServerValid();
-  }
-
-  /// Picks a fallback when the active server no longer exists, for example
-  /// after the sync server removed the remote entry that was selected.
+  /// Picks a fallback when the active server no longer exists.
   void ensureActiveServerValid() {
     final id = activeServerId.value;
     if (id != null && allServers.any((s) => s.id == id)) return;
@@ -112,7 +104,48 @@ mixin _SettingsServerMixin on _SettingsScreenControllerBase {
         return AppLocalizations.of(Get.context!)!.jellyfin;
       case ServerType.plex:
         return AppLocalizations.of(Get.context!)!.plex;
+      case ServerType.doudou:
+        return AppLocalizations.of(Get.context!)!.doudouServer;
     }
+  }
+
+  void _clearDoudouServerMeta() {
+    doudouServerCompatibility.value = null;
+    doudouServerSecurityWarnings.clear();
+    doudouServerUpdateAvailable.value = false;
+    doudouServerLatestVersion.value = null;
+  }
+
+  @override
+  void _refreshDoudouServerMeta() {
+    final server = activeServer;
+    if (server?.type != ServerType.doudou) {
+      _clearDoudouServerMeta();
+      return;
+    }
+    final backend = backendForServer(server!);
+    if (backend is! DoudouServerBackend) {
+      _clearDoudouServerMeta();
+      return;
+    }
+    unawaited(() async {
+      try {
+        final meta = await backend.serverMeta();
+        if (activeServer?.id != server.id) return;
+        doudouServerCompatibility.value = compareServerVersions(
+          clientVersion: currentVersion,
+          serverVersion: meta.serverVersion,
+          minimumClientVersion: meta.minimumClientVersion,
+        );
+        doudouServerSecurityWarnings.assignAll(meta.securityWarnings);
+        doudouServerUpdateAvailable.value = meta.updateAvailable;
+        doudouServerLatestVersion.value = meta.latestVersion;
+      } catch (e, st) {
+        printWarning(
+            '[RECOVERABLE][opId=settings.doudouServerMeta] Failed to load server metadata: $e\n$st');
+        if (activeServer?.id == server.id) _clearDoudouServerMeta();
+      }
+    }());
   }
 
   void invalidateBackendCache() {

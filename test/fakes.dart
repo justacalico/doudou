@@ -164,7 +164,7 @@ class FakeSettingsScreenController extends SettingsScreenController {
 
   @override
   SettingsServer? get activeServer => SettingsServer(
-        id: 0,
+        id: activeServerId.value ?? 0,
         name: 'Test',
         type: serverType,
       );

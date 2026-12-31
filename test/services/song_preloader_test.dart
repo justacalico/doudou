@@ -4,6 +4,12 @@ import 'dart:io';
 import 'package:doudou/services/song_preloader.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+Future<void> _waitForFileOperations() async {
+  for (var i = 0; i < 100; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+}
+
 void main() {
   late Directory dir;
 
@@ -191,7 +197,7 @@ void main() {
     }
 
     preloader.retainOnly({'b', 'c'});
-    await Future<void>.delayed(Duration.zero);
+    await _waitForFileOperations();
 
     expect(preloader.completeFileFor('a'), isNull);
     expect(preloader.completeFileFor('b'), isNotNull);
@@ -212,7 +218,7 @@ void main() {
     expect(File('${dir.path}/a.part').existsSync(), isTrue);
 
     preloader.retainOnly(const {});
-    await Future<void>.delayed(Duration.zero);
+    await _waitForFileOperations();
 
     expect(File('${dir.path}/a.part').existsSync(), isTrue);
 

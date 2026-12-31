@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import '/utils/app_l10n.dart';
 import '/models/server.dart';
+import '/services/feature_flags.dart';
 import '/services/tv_service.dart';
 import '/ui/design/doudou_tokens.dart';
 import '/services/playback_diagnostics_service.dart';
@@ -17,6 +18,7 @@ IconData serverIcon(ServerType type) {
     ServerType.subsonic: Icons.waves,
     ServerType.jellyfin: Icons.tv,
     ServerType.plex: Icons.cloud,
+    ServerType.doudou: Icons.dns_outlined,
   };
   return icons[type] ?? Icons.storage_outlined;
 }
@@ -28,6 +30,7 @@ String serverTypeLabel(BuildContext context, ServerType type) {
     ServerType.subsonic => l10n.subsonic,
     ServerType.jellyfin => l10n.jellyfin,
     ServerType.plex => l10n.plex,
+    ServerType.doudou => l10n.doudouServer,
   };
 }
 
@@ -182,8 +185,7 @@ class _PlaybackDiagnosticsPageState extends State<PlaybackDiagnosticsPage> {
   Widget build(BuildContext context) {
     final settings = Get.find<SettingsScreenController>();
     final theme = Theme.of(context);
-    final maxShownEvents =
-        Get.find<PlaybackDiagnosticsService>().maxEvents;
+    final maxShownEvents = Get.find<PlaybackDiagnosticsService>().maxEvents;
 
     final text = settings.getPlaybackDiagnosticsText(
       limit: maxShownEvents,
@@ -277,14 +279,10 @@ class AddProviderDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final types = ServerType.values.where((t) {
-      if (t == ServerType.youtubeMusic &&
-          kIsPlayStore &&
-          !ytmProviderUnlocked) {
-        return false;
-      }
-      return true;
-    }).toList();
+    final types = availableServerTypes(
+      playStore: kIsPlayStore,
+      youtubeMusicUnlocked: ytmProviderUnlocked,
+    );
 
     final isTv =
         Get.isRegistered<TvService>() && Get.find<TvService>().isTV.value;

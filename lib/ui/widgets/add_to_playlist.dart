@@ -1,4 +1,3 @@
-import '/services/server_sync_service.dart';
 import 'package:audio_service/audio_service.dart';
 import '/utils/app_l10n.dart';
 import 'package:flutter/material.dart';
@@ -64,7 +63,8 @@ class AddToPlaylist extends StatelessWidget {
                       ),
                     ),
                     InkWell(
-                      child: Icon(Icons.playlist_add, color: context.doudouColors.textSecondary),
+                      child: Icon(Icons.playlist_add,
+                          color: context.doudouColors.textSecondary),
                       onTap: () {
                         Navigator.of(context).pop();
                         showDialog(
@@ -111,12 +111,16 @@ class AddToPlaylist extends StatelessWidget {
                       ? ListView.builder(
                           itemCount: addToPlaylistController.playlists.length,
                           itemBuilder: (context, index) => ListTile(
-                            leading: Icon(Icons.playlist_play, color: context.doudouColors.textSecondary),
+                            leading: Icon(Icons.playlist_play,
+                                color: context.doudouColors.textSecondary),
                             title: Text(
                               (addToPlaylistController.playlists[index]).title,
-                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                color: context.doudouColors.textPrimary,
-                              ),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                    color: context.doudouColors.textPrimary,
+                                  ),
                             ),
                             onTap: () {
                               addToPlaylistController
@@ -135,7 +139,8 @@ class AddToPlaylist extends StatelessWidget {
                                   Navigator.of(context).pop();
                                 } else {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                      snackbar(context, context.l10n.songAlreadyExists,
+                                      snackbar(context,
+                                          context.l10n.songAlreadyExists,
                                           size: SnackBarSize.MEDIUM));
                                   Navigator.of(context).pop();
                                 }
@@ -146,7 +151,11 @@ class AddToPlaylist extends StatelessWidget {
                       : Center(
                           child: Text(
                             context.l10n.noLibPlaylist,
-                            style: TextStyle(color: Theme.of(context).textTheme.bodyMedium?.color),
+                            style: TextStyle(
+                                color: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.color),
                           ),
                         ),
                 ),
@@ -193,7 +202,8 @@ class AddToPlaylistController extends GetxController {
         final list = Get.find<LibraryPlaylistsController>()
             .libraryPlaylists
             .where((p) =>
-                !Get.find<LibraryPlaylistsController>().initPlst
+                !Get.find<LibraryPlaylistsController>()
+                    .initPlst
                     .any((init) => init.playlistId == p.playlistId) &&
                 !p.isPipedPlaylist)
             .toList();
@@ -207,7 +217,6 @@ class AddToPlaylistController extends GetxController {
             .toList();
       }
     } else {
-      await pullLibraryBoxes({'LibraryPlaylists'});
       final plstsBox = await Hive.openBox("LibraryPlaylists");
       final prefix = 's_${currentServerId()}_';
       final serverKeys = plstsBox.keys
@@ -247,11 +256,12 @@ class AddToPlaylistController extends GetxController {
     additionInProgress.value = true;
 
     // Check if this is a cloud playlist from a non-YouTube backend
-    final playlist = playlists.firstWhereOrNull((p) => p.playlistId == playlistId);
+    final playlist =
+        playlists.firstWhereOrNull((p) => p.playlistId == playlistId);
     final settings = Get.find<SettingsScreenController>();
     final activeServer = settings.activeServer;
-    final isNonYouTube = activeServer != null &&
-        activeServer.type != ServerType.youtubeMusic;
+    final isNonYouTube =
+        activeServer != null && activeServer.type != ServerType.youtubeMusic;
 
     if (playlist != null && playlist.isCloudPlaylist && isNonYouTube) {
       final backend = settings.currentBackend;

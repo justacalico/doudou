@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:doudou/models/server.dart';
+import 'package:doudou/services/backend/noop_backend.dart';
 import 'package:doudou/services/music_service.dart';
 import 'package:doudou/services/playback_diagnostics_service.dart';
 import 'package:doudou/ui/player/player_controller.dart';
@@ -27,6 +28,21 @@ MediaItem _song(String id, String title) => MediaItem(
       title: title,
       extras: {'url': 'https://example.com/$id.mp3'},
     );
+
+class _QueueBackend extends NoOpBackend {
+  Map<String, dynamic>? queue;
+
+  @override
+  Future<Map<String, dynamic>?> loadQueue() async => queue;
+}
+
+Future<void> _waitForAudioCalls(FakeAudioHandler audio, int count) async {
+  for (var i = 0; i < 100; i++) {
+    if (audio.calls.length >= count) return;
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+  fail('Expected at least $count audio handler calls');
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -174,6 +190,45 @@ void main() {
       expect(fakeAudio.calls.single.name, 'reorderQueue');
       expect(fakeAudio.calls.single.extras?['oldIndex'], 2);
       expect(fakeAudio.calls.single.extras?['newIndex'], 1);
+    });
+  });
+
+  group('session restore', () {
+    test('restores a Doudou queue from the server', () async {
+      final settings =
+          Get.find<SettingsScreenController>() as FakeSettingsScreenController;
+      final backend = _QueueBackend();
+      backend.queue = {
+        'tracks': [
+          {
+            'videoId': 'doudou-song',
+            'title': 'Doudou Song',
+            'url': 'https://server.example/api/v1/media/1/stream',
+            'backendType': 'doudou',
+            'serverId': 'doudou:1',
+          },
+        ],
+        'currentIndex': 0,
+        'positionMs': 2345,
+      };
+      settings.serverType = ServerType.doudou;
+      settings.backend = backend;
+      await appPrefs.put('restrorePlaybackSession', true);
+
+      PlayerController().onReady();
+      await _waitForAudioCalls(fakeAudio, 2);
+
+      final addQueue =
+          fakeAudio.calls.firstWhere((call) => call.name == 'addQueueItems');
+      expect(
+        addQueue.extra<List<MediaItem>>('mediaItems')?.single.id,
+        'doudou-song',
+      );
+      final play =
+          fakeAudio.calls.firstWhere((call) => call.name == 'playByIndex');
+      expect(play.extras?['index'], 0);
+      expect(play.extras?['position'], 2345);
+      expect(play.extras?['restoreSession'], isTrue);
     });
   });
 
@@ -342,8 +397,7 @@ void main() {
           fakeAudio.calls.firstWhere((c) => c.name == 'setSourceNPlay');
       expect(setSource.extra<MediaItem>('mediaItem')?.id, 'seed');
 
-      final update =
-          fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
+      final update = fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
       expect(
         update.extra<List<MediaItem>>('queue')?.map((s) => s.id),
         ['seed', 'r1', 'r2'],
@@ -363,8 +417,7 @@ void main() {
       );
     });
 
-    test(
-        'startRadio on the playing song swaps the queue without restarting it',
+    test('startRadio on the playing song swaps the queue without restarting it',
         () async {
       final seed = _song('a', 'A');
       player.currentSong.value = seed;
@@ -380,8 +433,7 @@ void main() {
         fakeAudio.calls.any((c) => c.name == 'setSourceNPlay'),
         isFalse,
       );
-      final update =
-          fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
+      final update = fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
       expect(
         update.extra<List<MediaItem>>('queue')?.map((s) => s.id),
         ['a', 'r1', 'r2'],
@@ -408,14 +460,12 @@ void main() {
         fakeAudio.calls.any((c) => c.name == 'setSourceNPlay'),
         isFalse,
       );
-      final update =
-          fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
+      final update = fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
       expect(
         update.extra<List<MediaItem>>('queue')?.map((s) => s.id),
         ['r1', 'r2'],
       );
-      final play =
-          fakeAudio.calls.firstWhere((c) => c.name == 'playByIndex');
+      final play = fakeAudio.calls.firstWhere((c) => c.name == 'playByIndex');
       expect(play.extras?['index'], 0);
       expect(player.isRadioModeOn, isTrue);
     });
@@ -457,8 +507,7 @@ void main() {
         fakeDiag.calls.any((c) => c.message == 'radio_auto_enabled'),
         isTrue,
       );
-      final update =
-          fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
+      final update = fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
       expect(
         update.extra<List<MediaItem>>('queue')?.map((s) => s.id),
         ['seed', 'r1'],
@@ -488,8 +537,7 @@ void main() {
           fakeAudio.calls.firstWhere((c) => c.name == 'setSourceNPlay');
       expect(setSource.extra<MediaItem>('mediaItem')?.id, 'b');
 
-      final update =
-          fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
+      final update = fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
       expect(
         update.extra<List<MediaItem>>('queue')?.map((s) => s.id),
         ['b', 'r1'],
@@ -512,14 +560,12 @@ void main() {
       expect(player.isRadioModeOn, isFalse);
       expect(fakeMusic.lastWatchPlaylistCall, isNull);
 
-      final update =
-          fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
+      final update = fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
       expect(
         update.extra<List<MediaItem>>('queue')?.map((s) => s.id),
         ['a', 'b', 'c'],
       );
-      final play =
-          fakeAudio.calls.firstWhere((c) => c.name == 'playByIndex');
+      final play = fakeAudio.calls.firstWhere((c) => c.name == 'playByIndex');
       expect(play.extras?['index'], 1);
     });
 
@@ -537,14 +583,12 @@ void main() {
       expect(player.isRadioModeOn, isFalse);
       expect(fakeMusic.lastWatchPlaylistCall, isNull);
 
-      final update =
-          fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
+      final update = fakeAudio.calls.firstWhere((c) => c.name == 'updateQueue');
       expect(
         update.extra<List<MediaItem>>('queue')?.map((s) => s.id),
         ['a', 'b', 'c'],
       );
-      final play =
-          fakeAudio.calls.firstWhere((c) => c.name == 'playByIndex');
+      final play = fakeAudio.calls.firstWhere((c) => c.name == 'playByIndex');
       expect(play.extras?['index'], 2);
     });
 

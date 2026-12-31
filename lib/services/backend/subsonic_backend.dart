@@ -47,6 +47,16 @@ class SubsonicBackend extends MusicBackend {
         '&t=$token&s=$salt';
   }
 
+  @override
+  Future<bool> ping() async {
+    try {
+      final response = await _get('ping');
+      return response?['status'] == 'ok';
+    } catch (_) {
+      return false;
+    }
+  }
+
   String _restUrl(String method) =>
       '$_baseUrl/rest/$method.view?${_authParams()}&v=$_version&c=$_clientName&f=json';
 

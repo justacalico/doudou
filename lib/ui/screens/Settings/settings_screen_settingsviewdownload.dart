@@ -44,6 +44,7 @@ mixin _SettingsViewDownloadMixin on __SettingsViewStateBase {
         ),
         onTap: settings.setDownloadLocation,
       ),
+      const DownloadStorageTile(),
       if (GetPlatform.isAndroid)
         _SettingsListTile(
           title: context.l10n.exportDowloadedFiles,
@@ -57,8 +58,7 @@ mixin _SettingsViewDownloadMixin on __SettingsViewStateBase {
         _SettingsListTile(
           title: context.l10n.exportedFileLocation,
           subtitle: Obx(() => Text(
-                ExportService.locationLabel(
-                        settings.exportLocationPath.value)
+                ExportService.locationLabel(settings.exportLocationPath.value)
                         .isEmpty
                     ? context.l10n.notSet
                     : ExportService.locationLabel(
@@ -91,5 +91,4 @@ mixin _SettingsViewDownloadMixin on __SettingsViewStateBase {
       ),
     ];
   }
-
 }

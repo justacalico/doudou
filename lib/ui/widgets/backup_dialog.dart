@@ -14,6 +14,7 @@ import 'package:hive/hive.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '/ui/screens/Settings/settings_screen_controller.dart';
+import '/models/server.dart';
 import '/ui/widgets/loader.dart';
 import '/utils/helper.dart';
 import '../../services/export_service.dart';
@@ -178,8 +179,18 @@ class BackupDialogController extends GetxController {
   final supportDirPath = Get.find<SettingsScreenController>().supportDirPath;
 
   Future<void> scanFilesToBackup() async {
-    final dbDir = await Get.find<SettingsScreenController>().dbDir;
-    filesToExport.addAll(await processDirectoryInIsolate(dbDir));
+    final settings = Get.find<SettingsScreenController>();
+    final dbDir = await settings.dbDir;
+    final scanned = await processDirectoryInIsolate(dbDir);
+    final doudouServerIds = settings.allServers
+        .where((server) => server.type == ServerType.doudou)
+        .map((server) => server.id)
+        .toSet();
+    filesToExport.addAll(scanned.where((path) {
+      final name = path.split(GetPlatform.isWindows ? '\\' : '/').last;
+      return !doudouServerIds
+          .any((id) => hiveFileBelongsToServer(name, id));
+    }));
     if (isDownloadedfilesSeclected.value) {
       List<String> downlodedSongFilePaths = Hive.box(songDownloadsBoxName(currentServerId()))
           .values

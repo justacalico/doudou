@@ -13,6 +13,7 @@ mixin _SettingsViewNavMixin on __SettingsViewStateBase {
       'content' => l10n.content,
       'musicPlayback' => l10n.musicPlayback,
       'servers' => l10n.servers,
+      'server' => l10n.server,
       'download' => l10n.download,
       'backup' => l10n.backup,
       'misc' => l10n.misc,
@@ -25,6 +26,7 @@ mixin _SettingsViewNavMixin on __SettingsViewStateBase {
     final l10n = context.l10n;
     return switch (id) {
       _SettingsSectionId.servers => l10n.settingsServersDes,
+      _SettingsSectionId.server => l10n.settingsServerDes,
       _SettingsSectionId.backup => l10n.backupSettingsAndPlaylistsDes,
       _SettingsSectionId.content => l10n.settingsContentDes,
       _SettingsSectionId.playback => l10n.settingsPlaybackDes,

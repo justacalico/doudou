@@ -1,20 +1,18 @@
-FROM ghcr.io/cirruslabs/flutter:stable AS build
+FROM rust:bookworm AS build
 WORKDIR /src
-COPY pubspec.yaml pubspec.lock ./
-COPY packages ./packages
-RUN flutter pub get
-COPY lib ./lib
-COPY bin ./bin
-COPY webui ./webui
-COPY tool ./tool
-RUN dart tool/build_webui.dart
-RUN dart build cli -t bin/doudou_server.dart -o /out
+COPY server/Cargo.toml server/Cargo.lock ./
+COPY server/src ./src
+COPY server/migrations ./migrations
+RUN cargo build --release --locked
 
 FROM debian:bookworm-slim
-COPY --from=build /out/bundle/bin/doudou_server /usr/local/bin/doudou-server
-RUN useradd --system --uid 10001 --create-home doudou \
-    && mkdir -p /data && chown doudou:doudou /data
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home doudou
+COPY --from=build /src/target/release/doudou-server /usr/local/bin/doudou-server
 USER doudou
 EXPOSE 8461
-VOLUME /data
-ENTRYPOINT ["doudou-server", "-server", "--data-dir", "/data"]
+ENV DOUDOU_HOST=0.0.0.0 \
+    DOUDOU_PORT=8461
+ENTRYPOINT ["doudou-server"]

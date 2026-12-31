@@ -472,6 +472,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get cancel => 'Отмена';
 
   @override
+  String get confirm => 'Confirm';
+
+  @override
   String get create => 'Создать';
 
   @override
@@ -1096,6 +1099,43 @@ class AppLocalizationsRu extends AppLocalizations {
   String get scanning => 'Сканирование...';
 
   @override
+  String get scanNetwork => 'Scan network';
+
+  @override
+  String get manageSessions => 'Manage sessions';
+
+  @override
+  String get updateServer => 'Update server';
+
+  @override
+  String get rollbackServer => 'Roll back server';
+
+  @override
+  String get serverUpdateStarted => 'Server update started';
+
+  @override
+  String get serverRollbackStarted => 'Server rollback started';
+
+  @override
+  String get revoke => 'Revoke';
+
+  @override
+  String get downloadStorage => 'Download storage';
+
+  @override
+  String get downloadsArePerDevice =>
+      'Downloads are per-device. Server records are informational only.';
+
+  @override
+  String get cleanUp => 'Clean up';
+
+  @override
+  String get reconcile => 'Reconcile';
+
+  @override
+  String get noServersFound => 'No servers found';
+
+  @override
   String get downFilesFound => 'скачанных файлов найдено';
 
   @override
@@ -1382,6 +1422,28 @@ class AppLocalizationsRu extends AppLocalizations {
   String get username => 'Имя пользователя';
 
   @override
+  String get passwordChangeRequiredTitle => 'Создайте новый пароль сервера';
+
+  @override
+  String get passwordChangeRequiredMessage =>
+      'Пароль первого входа временный. Создайте новый пароль перед использованием сервера.';
+
+  @override
+  String get newPassword => 'Новый пароль';
+
+  @override
+  String get confirmPassword => 'Подтвердите пароль';
+
+  @override
+  String get passwordsDoNotMatch => 'Пароли не совпадают';
+
+  @override
+  String get passwordTooShort => 'Пароль должен содержать не менее 10 символов';
+
+  @override
+  String get changePassword => 'Изменить пароль';
+
+  @override
   String get password => 'Пароль';
 
   @override
@@ -1570,9 +1632,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Автоматически запускать режим радио при воспроизведении одной песни из YouTube Music';
 
   @override
-  String get resyncLibraryNow => 'Синхронизировать библиотеку';
-
-  @override
   String get playbackDiagnosticsRelease =>
       'Диагностика воспроизведения (релиз)';
 
@@ -1631,12 +1690,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get done => 'Done';
-
-  @override
-  String get syncing => 'Syncing...';
-
-  @override
-  String get sync => 'Sync';
 
   @override
   String get accounts => 'ACCOUNTS';
@@ -1750,4 +1803,84 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get noPlaylistsInLibrary => 'В вашей библиотеке нет плейлистов';
+
+  @override
+  String get doudouServer => 'Сервер Doudou';
+
+  @override
+  String get serverVersionMismatch => 'Несовпадение версий сервера';
+
+  @override
+  String get serverVersionClientNewer =>
+      'Клиент новее сервера. Обновите сервер при возможности.';
+
+  @override
+  String get serverVersionServerNewer =>
+      'Сервер новее этого клиента. Обновите приложение при возможности.';
+
+  @override
+  String get serverVersionIncompatible =>
+      'Клиент и сервер несовместимы. Обновите их перед продолжением.';
+
+  @override
+  String get serverUpdateAvailable => 'Доступно обновление сервера';
+
+  @override
+  String get serverPlainHttpWarning =>
+      'Сервер использует обычный HTTP. Используйте TLS или доверенную частную сеть.';
+
+  @override
+  String get invalidCredentials => 'Неверное имя пользователя или пароль';
+
+  @override
+  String get credentialsRequired => 'Требуются имя пользователя и пароль';
+
+  @override
+  String get server => 'Server';
+
+  @override
+  String get settingsServerDes => 'Manage server accounts and imports';
+
+  @override
+  String get manageAccounts => 'Manage accounts';
+
+  @override
+  String get importHmbBackup => 'Import backup (.hmb)';
+
+  @override
+  String get importingHmbBackup => 'Importing backup...';
+
+  @override
+  String get role => 'Role';
+
+  @override
+  String get admin => 'Admin';
+
+  @override
+  String get userRole => 'User';
+
+  @override
+  String get createAccount => 'Create account';
+
+  @override
+  String get newPasswordOptional => 'New password (optional)';
+
+  @override
+  String get deleteAccountConfirm =>
+      'Delete this account? This cannot be undone.';
+
+  @override
+  String hmbImportResult(
+      int imported, int skipped, int duplicates, int failed) {
+    return 'Imported $imported, skipped $skipped, duplicates $duplicates, failed $failed';
+  }
+
+  @override
+  String get edit => 'Edit';
+
+  @override
+  String get importHmb => '';
+
+  @override
+  String get importAccountPrompt => ' ,       ';
 }

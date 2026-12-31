@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:doudou/l10n/app_localizations.dart';
 import 'package:doudou/ui/screens/Home/home_screen_controller.dart';
+import 'package:doudou/services/server_connectivity_service.dart';
 import 'package:doudou/ui/widgets/side_nav_bar.dart';
 import 'package:doudou/ui/widgets/window_controls.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,16 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:hive/hive.dart';
 
 import '../../goldens/golden_fakes.dart';
+
+
+class _SpyHomeScreenController extends FakeHomeScreenController {
+  final selectedTabs = <int>[];
+
+  @override
+  void onSideBarTabSelected(int index) {
+    selectedTabs.add(index);
+  }
+}
 
 void main() {
   late Directory hiveDir;
@@ -90,5 +101,54 @@ void main() {
     expect(flex.direction, Axis.horizontal);
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('server-dependent tabs do not navigate when server is unreachable',
+      (tester) async {
+    final spy = _SpyHomeScreenController();
+    Get.replace<HomeScreenController>(spy);
+    final connectivity = ServerConnectivityService(
+      probeBackend: (_) async => false,
+    );
+    Get.put(connectivity);
+    await pumpSidebar(tester, minimized: false);
+    await tester.pumpAndSettle();
+    expect(connectivity.serverReachable.value, isFalse);
+    spy.selectedTabs.clear();
+
+    for (final label in ['Home', 'Search', 'Songs', 'Playlists', 'Albums', 'Artists']) {
+      await tester.tap(find.text(label));
+      await tester.pump();
+    }
+    expect(spy.selectedTabs, isEmpty);
+
+    await tester.tap(find.text('Library'));
+    await tester.pump();
+    await tester.tap(find.text('Settings'));
+    await tester.pump();
+    expect(spy.selectedTabs, [2, 7]);
+
+    Get.delete<ServerConnectivityService>(force: true);
+    await tester.pump();
+  });
+
+  testWidgets('all tabs navigate when server is reachable', (tester) async {
+    final spy = _SpyHomeScreenController();
+    Get.replace<HomeScreenController>(spy);
+    final connectivity = ServerConnectivityService(
+      probeBackend: (_) async => true,
+    );
+    Get.put(connectivity);
+    await pumpSidebar(tester, minimized: false);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Home'));
+    await tester.pump();
+    await tester.tap(find.text('Songs'));
+    await tester.pump();
+    expect(spy.selectedTabs, [0, 3]);
+
+    Get.delete<ServerConnectivityService>(force: true);
+    await tester.pump();
   });
 }

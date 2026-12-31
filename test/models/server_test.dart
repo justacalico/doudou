@@ -8,6 +8,7 @@ void main() {
       expect(ServerType.values, contains(ServerType.subsonic));
       expect(ServerType.values, contains(ServerType.jellyfin));
       expect(ServerType.values, contains(ServerType.plex));
+      expect(ServerType.values, contains(ServerType.doudou));
     });
 
     test('name property matches enum identifier', () {
@@ -15,6 +16,7 @@ void main() {
       expect(ServerType.subsonic.name, 'subsonic');
       expect(ServerType.jellyfin.name, 'jellyfin');
       expect(ServerType.plex.name, 'plex');
+      expect(ServerType.doudou.name, 'doudou');
     });
   });
 
@@ -128,7 +130,8 @@ void main() {
         password: 'p',
       );
 
-      final updated = server.copyWith(name: 'Renamed', serverUrl: 'https://new');
+      final updated =
+          server.copyWith(name: 'Renamed', serverUrl: 'https://new');
 
       expect(updated.id, 1);
       expect(updated.name, 'Renamed');

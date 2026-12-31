@@ -3,6 +3,12 @@ part of 'settings_screen_controller.dart';
 mixin _SettingsStateMixin on _SettingsScreenControllerBase {
   @override
   void onInit() {
+    if (Get.isRegistered<DoudouAuthFlowService>()) {
+      Get.find<DoudouAuthFlowService>().onPasswordChanged =
+          (serverId, password) {
+        updateServer(serverId, password: password);
+      };
+    }
     _setInitValue();
     _createInAppSongDownDir();
     PackageInfo.fromPlatform().then((info) {
@@ -240,9 +246,7 @@ mixin _SettingsStateMixin on _SettingsScreenControllerBase {
 
   void _onActiveServerChanged() {
     invalidateBackendCache();
-    if (Get.isRegistered<ServerSyncService>()) {
-      unawaited(Get.find<ServerSyncService>().syncNow());
-    }
+    _refreshDoudouServerMeta();
     if (Get.isRegistered<PlayerController>()) {
       final player = Get.find<PlayerController>();
       player.clearQueue();
@@ -388,6 +392,8 @@ mixin _SettingsStateMixin on _SettingsScreenControllerBase {
       if (backend is JellyfinBackend) {
         await backend.getLibraryPlaylists();
       } else if (backend is SubsonicBackend) {
+        await backend.getLibraryPlaylists();
+      } else if (backend is DoudouServerBackend) {
         await backend.getLibraryPlaylists();
       }
       return null;

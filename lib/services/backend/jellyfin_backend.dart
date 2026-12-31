@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:jellyfin_dart/jellyfin_dart.dart';
 
 import '../../models/album.dart';
@@ -24,6 +25,20 @@ class JellyfinBackend extends MusicBackend {
     String url = server.serverUrl ?? '';
     if (url.endsWith('/')) url = url.substring(0, url.length - 1);
     return url;
+  }
+
+  @override
+  Future<bool> ping() async {
+    if (_baseUrl.isEmpty) return false;
+    try {
+      final response = await Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(seconds: 5),
+      )).get<void>('$_baseUrl/System/Info/Public');
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// True when [url] is served by this Jellyfin instance.

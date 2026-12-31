@@ -4,7 +4,6 @@ mixin _SettingsViewServerMixin on __SettingsViewStateBase {
   List<Widget> _buildServers(
     BuildContext context,
     SettingsScreenController settings,
-    LibrarySyncService sync,
   ) {
     final colors = context.doudouColors;
 
@@ -34,9 +33,6 @@ mixin _SettingsViewServerMixin on __SettingsViewStateBase {
           );
         }
 
-        final remote = all.where((s) => s.isRemote).toList();
-        final local = all.where((s) => !s.isRemote).toList();
-
         return RadioGroup<int>(
           groupValue: activeId,
           onChanged: (v) {
@@ -44,7 +40,7 @@ mixin _SettingsViewServerMixin on __SettingsViewStateBase {
           },
           child: Column(
             children: [
-              ...local.map((server) {
+              ...all.map((server) {
                 return _SettingsListTile(
                   leading: Icon(serverIcon(server.type),
                       color: colors.textSecondary),
@@ -117,73 +113,52 @@ mixin _SettingsViewServerMixin on __SettingsViewStateBase {
                   onTap: () => settings.setActiveServer(server.id),
                 );
               }),
-              if (remote.isNotEmpty) ...[
-                const SizedBox(height: DoudouSpace.s8),
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: DoudouSpace.s16),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      context.l10n.fromSyncServer,
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelMedium
-                          ?.copyWith(color: colors.textSecondary),
-                    ),
-                  ),
-                ),
-              ],
-              ...remote.map((server) {
-                return _SettingsListTile(
-                  leading: Icon(serverIcon(server.type),
-                      color: colors.textSecondary),
-                  title: server.name,
-                  subtitle: server.serverUrl?.isNotEmpty == true
-                      ? server.serverUrl!
-                      : serverTypeLabel(context, server.type),
-                  trailing: Radio<int>(value: server.id),
-                  onTap: () => settings.setActiveServer(server.id),
-                );
-              }),
             ],
           ),
         );
       }),
       Obx(() {
-        final active = settings.activeServer;
-        final isNonYouTube =
-            active != null && active.type != ServerType.youtubeMusic;
-        if (!isNonYouTube) return const SizedBox.shrink();
-        return _SettingsListTile(
-          title: context.l10n.resyncLibraryNow,
-          trailing: TextButton(
-            onPressed:
-                sync.isSyncing.value ? null : () => settings.resyncLibraryNow(),
-            child: Text(sync.isSyncing.value
-                ? context.l10n.syncing
-                : context.l10n.sync),
-          ),
-        );
-      }),
-      const SizedBox(height: DoudouSpace.s8),
-      Obx(() {
-        final deviceSync = Get.find<ServerSyncService>();
-        return _SettingsListTile(
-          leading: Icon(Icons.sync_outlined, color: colors.textSecondary),
-          title: context.l10n.deviceSync,
-          subtitle: deviceSync.enabled.value
-              ? (deviceSync.connected.value
-                  ? deviceSync.serverUrl.value
-                  : context.l10n.connectionFailed)
-              : context.l10n.deviceSyncDes,
-          onTap: () => showDialog(
-            context: context,
-            builder: (_) => const SyncServerDialog(),
-          ),
+        final compatibility = settings.doudouServerCompatibility.value;
+        final warnings = settings.doudouServerSecurityWarnings.toList();
+        final updateAvailable = settings.doudouServerUpdateAvailable.value;
+        final latestVersion = settings.doudouServerLatestVersion.value;
+        final activeId = settings.activeServerId.value;
+        final matching = activeId == null
+            ? const <SettingsServer>[]
+            : settings.allServers.where((server) => server.id == activeId);
+        final active =
+            matching.isEmpty ? settings.activeServer : matching.first;
+        if (active?.type != ServerType.doudou) return const SizedBox.shrink();
+        return Column(
+          children: [
+            DoudouServerStatusTile(
+              compatibility: compatibility,
+              securityWarnings: warnings,
+              updateAvailable: updateAvailable,
+              latestVersion: latestVersion,
+            ),
+            const DoudouServerManagementTile(),
+          ],
         );
       }),
     ];
+  }
+
+  bool _serverSectionEnabled(SettingsScreenController settings) {
+    return settings.activeServer?.type == ServerType.doudou;
+  }
+
+  List<Widget> _buildServer(
+    BuildContext context,
+    SettingsScreenController settings,
+  ) {
+    final server = settings.activeServer;
+    if (server == null || server.type != ServerType.doudou) {
+      return const [];
+    }
+    final backend = settings.backendForServer(server);
+    if (backend is! DoudouServerBackend) return const [];
+    return [DoudouServerAdminSection(backend: backend)];
   }
 
   Future<void> _showAddProviderPicker(BuildContext context) async {

@@ -5,8 +5,31 @@ previously per-version files that lived under `changelog/`.
 
 - - -
 ## v24.1.0 - 2026-12-29
+#### Fixes
+- Album and playlist pages on Doudou servers no longer show blank tracks: YouTube Music track objects were being re-parsed as raw maps, which emptied every field.
+- Importing large backups (.hmb) no longer fails: the upload size limit was raised and the server now only parses the library boxes it needs and writes them in batches, so a full import takes seconds instead of timing out.
+- Adding a Doudou server now defaults to plain HTTP instead of HTTPS, matching what the server speaks. Previously a fresh manual entry silently used HTTPS and every request then failed with a TLS handshake error. LAN discovery already used HTTP.
+- The Add server picker now lists Doudou server first instead of last.
+- Fixed the sync error storm after logging in to a Doudou server. When the server is unreachable the event stream now reconnects with exponential backoff instead of every five seconds, repeated library sync failures back off up to a minute, only the first failure of each streak is logged instead of spamming the console, and orphaned event stream subscriptions can no longer multiply reconnect loops. Connection failures also include the underlying cause (for example "Connection refused") instead of a bare "Server request failed".
+- Adding or editing a Doudou server now verifies the username and password against the server before saving, so a typo no longer saves a broken server. When the server has no owner account yet, the first-run setup is used for verification instead of login.
+
 #### Features
+- Backup imports now upload in 8MB chunks when the file is large, so importing through reverse proxies with request size limits (like Cloudflare's 100MB) works, and the server no longer has any upload size cap.
+- Importing a backup (.hmb) now always targets exactly one account. Admins pick which account receives the import before uploading, and regular users can import backups into their own account.
+- Doudou servers now only accept YouTube Music backends. Creating or updating other backend types is rejected by the API.
 - 重构应用更新检查 - (671902f) - HttpAnimations
+- Added a Rust and PostgreSQL Doudou server with account management, upstream media backends, private libraries, playback state sync, media proxying, backups, imports and Docker deployment.
+- Added Doudou server support to the client, including first-run setup, secure session storage, catalog browsing, private library state, downloads and server compatibility warnings.
+- Completed the Doudou server client rollout with LAN discovery, server-side event invalidation, offline cached library and playlist browsing, session management, safe update and rollback actions, download reconciliation, upstream playlist mutation support, and a transitional client-direct YouTube Music catalog.
+- The Doudou server now uses SQLite by default and no longer requires PostgreSQL for simple setups. A single shared SQL source is translated per dialect at query time and both backends run the same integration test suite, so the two cannot drift apart. Set `DATABASE_URL` to a PostgreSQL connection string for larger deployments.
+- When the active server cannot be reached, server-dependent pages and navigation entries are now greyed out and disabled for every server type, and the app drops you onto Library Downloads instead of Home. Downloads inside Library and Settings stay usable, already-downloaded media keeps playing, and contextual actions like "Go to album" and "View Artist" are disabled until the connection recovers.
+- Doudou servers now self-heal when the entry is saved as HTTPS but the server speaks plain HTTP. The client detects the failed TLS handshake, retries over plain HTTP, adopts the working scheme and saves it, so entries created before the HTTP default fix connect without manual repair.
+- Setting `DOUDOU_RESET_DB` before starting the server wipes the sqlite database files on launch, which gives a clean first-run setup for testing. It has no effect on PostgreSQL deployments.
+- Settings now has a Server section for Doudou servers, greyed out for every other server type. Admins can create and manage accounts there (roles, passwords, disabling and deleting users) and import legacy .hmb backups onto the server with a report of what was imported.
+- Backups no longer include the local Hive boxes of Doudou servers. Their library state lives on the server, so the client copies are only caches that sync back automatically after a restore.
+- Removed the Resync Library Now button from Settings. Library sync is automatic and the manual button should never be needed.
+- First server startup now creates the owner account from the server system's username. The initial password is `password`, and the client requires a replacement password before the server can be used.
+- Removed the legacy Dart sync server and native headless runner mode. Hive remains only for settings, downloads and offline caches, while synchronized favorites, playlists, history, progress and queue state belong to the server.
 
 - - -
 

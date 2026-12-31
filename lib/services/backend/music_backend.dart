@@ -6,10 +6,16 @@ import 'backend_capabilities.dart';
 abstract class MusicBackend {
   BackendCapabilities get capabilities;
 
+  /// Lightweight reachability check used to decide whether server-backed
+  /// pages are usable. Backends without a meaningful probe stay reachable.
+  Future<bool> ping() async => true;
+
   Future<List<Artist>> getLibraryArtists();
   Future<List<Album>> getLibraryAlbums();
   Future<List<Map<String, dynamic>>> getLibrarySongs();
   Future<List<Map<String, dynamic>>> getFavoriteSongs();
+
+  Future<List<Map<String, dynamic>>> getHistorySongs() async => [];
 
   Future<void> setSongFavorite(String songId, bool favorite);
 
@@ -55,7 +61,37 @@ abstract class MusicBackend {
       Map<String, dynamic> additionalParamsNext,
       {int limit = 10});
 
-  Future<String?> createPlaylist(String name, {List<String> songIds = const []}) async => null;
+  Future<String?> createPlaylist(String name,
+          {List<String> songIds = const []}) async =>
+      null;
 
-  Future<bool> addToPlaylist(String playlistId, List<String> songIds) async => false;
+  Future<bool> addToPlaylist(String playlistId, List<String> songIds) async =>
+      false;
+
+  Future<bool> removeFromPlaylist(
+          String playlistId, List<String> songIds) async =>
+      false;
+
+  Future<void> reportHistory(Map<String, dynamic> track,
+      {int? positionMs}) async {}
+
+  Future<void> reportProgress(
+    Map<String, dynamic> track, {
+    required int positionMs,
+    int? durationMs,
+  }) async {}
+
+  Future<void> syncQueue(
+    List<Map<String, dynamic>> tracks, {
+    required int currentIndex,
+    required int positionMs,
+  }) async {}
+
+  Future<Map<String, dynamic>?> loadQueue() async => null;
+
+  Future<void> reportDownload(
+    Map<String, dynamic> track, {
+    required String state,
+    int? fileSize,
+  }) async {}
 }

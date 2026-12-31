@@ -66,62 +66,78 @@ Same app, same backend. The layout adapts to screen size.
 
 ## Doudou server
 
-Doudou ships a headless server that hosts your library database so every device you log in with shares the same favorites, playlists, recently played, and search history. The data lives on the server, not on the device: nothing is copied locally, so every client sees the same library. Only library data is hosted: stream URLs, caches, downloads, and device settings stay local.
+Doudou server is the Rust backend for shared accounts and library state. It owns users, roles, backend definitions, favorites, playlists, history, playback progress, per-device queues, and download records. SQLite stores the data by default; PostgreSQL is supported for larger deployments. The Flutter app stays responsible for playback and downloaded files.
 
-### Running it
+Subsonic/OpenSubsonic, Jellyfin, Plex, and YouTube Music backend definitions are supported. For Subsonic, Jellyfin, and Plex the server brokers media and artwork requests so backend credentials are not sent to clients. YouTube Music playback extraction remains client-side.
 
-From a source checkout:
+### Docker Compose
 
-```bash
-dart run bin/doudou_server.dart
-```
-
-Or from an installed desktop build:
+Create a strong PostgreSQL password made from letters and numbers. Compose places it in the database connection URL. Then start the server:
 
 ```bash
-doudou -server
-```
-
-The app UI still opens normally while a server is running.
-
-### Options
-
-| Flag | Description |
-| --- | --- |
-| `--port <n>` | Port to listen on (default 8461) |
-| `--bind <address>` | Address to bind (default `0.0.0.0`) |
-| `--data-dir <path>` | Server data directory (default `~/.doudou-server`) |
-| `--password <pw>` | Set or replace the login password |
-| `-importdb <path>` | Import a `.hmb` backup into the server database at startup |
-| `-h`, `--help` | Show usage |
-
-### Web dashboard
-
-The server hosts a web dashboard at `http://<host>:8461/app/`. Open it on first run to choose the login password, then use it to download and import `.hmb` backups, watch the server log, manage the backends the server shares to clients, and change the password later.
-
-### Docker
-
-```bash
+export DOUDOU_POSTGRES_PASSWORD='change-me'
 docker compose -f docker-compose.server.yml up -d
 ```
 
-This pulls the prebuilt image from `registry.gitlab.com/openlyst/doudou/doudou-server:latest` (or builds it locally with `docker compose build`). Then open `http://<host>:8461/app/` to set the password and get going. The compose file maps port 8461 and stores the database in the `doudou-server-data` volume. Without compose: `docker run -d -p 8461:8461 -v doudou-data:/data registry.gitlab.com/openlyst/doudou/doudou-server:latest`.
+The server listens on port 8461 and PostgreSQL data is stored in the `doudou-postgres-data` volume. Set `DOUDOU_PUBLIC_URL` when clients reach the server through another address:
 
-CI builds and pushes the image when a release tag is created. `latest` tracks the newest release, and each release also pushes a version tag if you want to pin a specific build.
+```bash
+export DOUDOU_PUBLIC_URL='https://music.example.com'
+```
 
-Without Docker, on first run with no terminal the server generates a password, prints it, and writes it to `<data-dir>/initial-password.txt`; the web dashboard's setup screen replaces it. Server config lives in `<data-dir>/server.json` and the database in `<data-dir>/db`.
+### Native binary
 
-### Connecting from the app
+Build or download the `doudou-server` binary, then run it:
 
-In the app go to **Settings > Servers > Doudou server**, enter the server address (for example `192.168.1.10:8461`) and the password, then hit connect.
+```bash
+export DOUDOU_HOST='0.0.0.0'
+export DOUDOU_PORT='8461'
+doudou-server
+```
 
-### Backups
+Without a database setting the server uses a SQLite file named `doudou-server.db` in the working directory. For PostgreSQL, provide a connection string instead:
 
-`-importdb backup.hmb` seeds the server from a backup exported by the app, and `GET /api/export.hmb` produces a `.hmb` file the app can restore.
+```bash
+export DATABASE_URL='postgres://doudou:change-me@127.0.0.1:5432/doudou'
+```
 
-### A note on security
+Database migrations run at startup.
 
-The server speaks plain HTTP. On your LAN that is fine, but if you expose it to the internet put it behind a reverse proxy with TLS or reach it over a VPN.
+### Configuration
+
+| Variable | Description |
+| --- | --- |
+| `DATABASE_URL` | Database connection string: `sqlite:path` (default `sqlite:doudou-server.db`) or a PostgreSQL URL |
+| `DOUDOU_HOST` | Address to bind, default `0.0.0.0` |
+| `DOUDOU_PORT` | Port to listen on, default `8461` |
+| `DOUDOU_PUBLIC_URL` | Public client-facing URL used for exposure warnings |
+| `DOUDOU_SESSION_DAYS` | Session lifetime, default 30 |
+| `DOUDOU_LOGIN_ATTEMPTS_PER_MINUTE` | Failed-login limit per account and source address, default 8 |
+| `DOUDOU_UPDATE_MANIFEST_URL` | Optional JSON release manifest used for update checks |
+| `DOUDOU_UPDATE_COMMAND` | Optional deployment-specific safe update helper |
+| `DOUDOU_RESTART_COMMAND` | Optional deployment-specific safe restart helper |
+| `DOUDOU_ROLLBACK_COMMAND` | Optional deployment-specific rollback helper |
+| `DOUDOU_MIGRATION_BACKUP_COMMAND` | Optional command run before pending database migrations |
+
+Update, restart, and rollback helpers are not configured by default. The server never requires access to the Docker socket. Packaging or service management for a deployment can provide narrowly scoped helpers and expose them through those variables. The server does not download replacement artifacts itself, so an update helper must verify a signature or pinned hash before installing anything.
+
+When a migration backup command is configured, the server runs it before applying pending or inconsistent migrations and refuses to migrate if the backup fails. Migrations run in transactions, so a failed migration does not partially apply its own statements. The deployment rollback helper should restore the pre-migration backup together with the previous server binary or image.
+
+### First run and client access
+
+In the app go to **Settings > Servers > Add server > Doudou server**, enter the server address, username, and password. On a fresh server the first account created through the app becomes the administrator. Later accounts are managed by administrators through the server API.
+
+### Backups and imports
+
+`GET /api/v1/admin/backup` exports server-owned state as JSON for administrators. Legacy `.hmb` backups can be imported with `POST /api/v1/admin/import/hmb`; the response reports imported, skipped, duplicate, and failed records. Downloaded media files stay on each device and are not uploaded during import.
+
+Download records are device-scoped. They let the server report download state and reconcile stale records, but they do not make a file downloaded on one device appear on another.
+
+### Exposure and TLS
+
+The server itself speaks plain HTTP. Use it on a trusted LAN or VPN, or put it behind a reverse proxy with TLS before exposing it more widely. Set `DOUDOU_PUBLIC_URL` to the external HTTPS address so clients do not show a plain-HTTP warning for a properly proxied server.
+
+A minimal reverse proxy needs to forward the normal HTTP headers and long-lived server-sent events. For nginx, proxy the server with `proxy_http_version 1.1`, forwarding for `Host` and `X-Forwarded-For`, and buffering disabled for `/api/v1/events`.
 
 ## Compile
 

@@ -1,6 +1,7 @@
 import 'package:doudou/models/server.dart';
 import 'package:doudou/services/backend/backend_capabilities.dart';
 import 'package:doudou/services/backend/backend_factory.dart';
+import 'package:doudou/services/backend/doudou_server_backend.dart';
 import 'package:doudou/services/backend/jellyfin_backend.dart';
 import 'package:doudou/services/backend/music_backend.dart';
 import 'package:doudou/services/backend/noop_backend.dart';
@@ -93,6 +94,21 @@ void main() {
       final backend = createBackend(server);
 
       expect(backend, isA<PlexBackend>());
+    });
+
+    test('returns DoudouServerBackend for doudou type', () {
+      final server = SettingsServer(
+        id: 4,
+        name: 'Doudou',
+        type: ServerType.doudou,
+        serverUrl: 'https://doudou.example',
+        username: 'u',
+        password: 'p',
+      );
+
+      final backend = createBackend(server);
+
+      expect(backend, isA<DoudouServerBackend>());
     });
 
     // YouTubeMusicBackend is not tested here because its constructor

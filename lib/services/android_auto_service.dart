@@ -1,4 +1,3 @@
-import '/services/server_sync_service.dart';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
@@ -19,6 +18,7 @@ import '/ui/screens/Settings/settings_screen_controller.dart';
 import '../utils/helper.dart';
 import '../utils/server_storage.dart';
 import '/services/backend/noop_backend.dart';
+import '/services/library_activity.dart';
 
 const MethodChannel _wakeLockChannel =
     MethodChannel('gitlab.openlyst.doudou/wakelock');
@@ -26,7 +26,8 @@ const MethodChannel _wakeLockChannel =
 // How long to wait for library controllers to finish fetching
 const _maxWaitSeconds = 10;
 
-Future<void> _waitForFlag(RxBool flag, {int timeoutSeconds = _maxWaitSeconds}) async {
+Future<void> _waitForFlag(RxBool flag,
+    {int timeoutSeconds = _maxWaitSeconds}) async {
   if (flag.value) return;
   for (int i = 0; i < timeoutSeconds * 2; i++) {
     await Future.delayed(const Duration(milliseconds: 500));
@@ -129,7 +130,8 @@ class AndroidAutoService extends GetxService {
     final albumsCtrl = Get.find<LibraryAlbumsController>();
     final playlistsCtrl = Get.find<LibraryPlaylistsController>();
 
-    printINFO('AndroidAuto: waiting for library controllers to finish fetching...');
+    printINFO(
+        'AndroidAuto: waiting for library controllers to finish fetching...');
     await _waitForFlag(songsCtrl.isSongFetched);
     await _waitForFlag(albumsCtrl.isContentFetched);
     await _waitForFlag(playlistsCtrl.isContentFetched);
@@ -137,25 +139,22 @@ class AndroidAutoService extends GetxService {
 
     // Build home tab as a grid of quick picks
     final homeGridButtons = await _loadHomeGridButtons();
-    printINFO('AndroidAuto: home grid buttons loaded ${homeGridButtons.length}');
+    printINFO(
+        'AndroidAuto: home grid buttons loaded ${homeGridButtons.length}');
 
     final albumItems = _albumsToListItems(albumsCtrl.libraryAlbums.toList());
     printINFO('AndroidAuto: albums loaded ${albumItems.length}');
 
-    final playlistItems = _playlistsToListItems(playlistsCtrl.libraryPlaylists.toList());
+    final playlistItems =
+        _playlistsToListItems(playlistsCtrl.libraryPlaylists.toList());
     printINFO('AndroidAuto: playlists loaded ${playlistItems.length}');
 
     // Load all songs and favorites for the More tab
     final allSongs = songsCtrl.librarySongsList.toList();
     printINFO('AndroidAuto: all songs for shuffle: ${allSongs.length}');
 
-    await pullLibraryBoxes({libFavBoxName(sid)});
-    final favBox = await Hive.openBox(libFavBoxName(sid));
-    final favSongs = <MediaItem>[];
-    for (final raw in favBox.values.toList()) {
-      final song = MediaItemBuilder.fromJson(raw);
-      favSongs.add(song);
-    }
+    final favSongs =
+        await loadLibraryActivitySongs(LibraryActivityCollection.favorites);
     printINFO('AndroidAuto: favorites loaded ${favSongs.length}');
 
     final homeTab = AAGridTemplate(
@@ -259,7 +258,8 @@ class AndroidAutoService extends GetxService {
       // 2. Home library sections (continue listening, fresh picks, etc.)
       try {
         final sections = await homeCtrl.loadHomeLibrarySections();
-        printINFO('AndroidAuto: sections - continueListening=${sections.continueListening.length}, freshPicks=${sections.freshPicks.length}, basedOnFavorites=${sections.basedOnFavorites.length}, favoriteSongs=${sections.favoriteSongs.length}');
+        printINFO(
+            'AndroidAuto: sections - continueListening=${sections.continueListening.length}, freshPicks=${sections.freshPicks.length}, basedOnFavorites=${sections.basedOnFavorites.length}, favoriteSongs=${sections.favoriteSongs.length}');
 
         // Skip continueListening (recently played) — takes up too much space in car UI
         // Then fresh picks
@@ -281,15 +281,17 @@ class AndroidAutoService extends GetxService {
       printINFO('AndroidAuto: total home items: ${allSongs.length}');
       if (allSongs.isEmpty) return [];
 
-      return allSongs.map((song) => AAGridButton(
-        titleVariants: [song.title],
-        image: song.artUri?.toString(),
-        onPress: (complete, self) {
-          _playSongs([song], 0);
-          complete();
-          return Future.value();
-        },
-      )).toList();
+      return allSongs
+          .map((song) => AAGridButton(
+                titleVariants: [song.title],
+                image: song.artUri?.toString(),
+                onPress: (complete, self) {
+                  _playSongs([song], 0);
+                  complete();
+                  return Future.value();
+                },
+              ))
+          .toList();
     } catch (e) {
       printWarning('AndroidAuto: _loadHomeGridButtons failed: $e');
       return [];
@@ -301,9 +303,7 @@ class AndroidAutoService extends GetxService {
       return AAListItem(
         title: album.title,
         subtitle: album.artists?.map((a) => a['name'] ?? '').join(', ') ?? '',
-        imageUrl: album.thumbnailUrl.isNotEmpty
-            ? album.thumbnailUrl
-            : null,
+        imageUrl: album.thumbnailUrl.isNotEmpty ? album.thumbnailUrl : null,
         isBrowsable: true,
         onPress: (complete, item) async {
           await _openAlbumSongs(album.browseId, album.title);
@@ -321,8 +321,7 @@ class AndroidAutoService extends GetxService {
         subtitle: (pl.songCount != null && pl.songCount!.isNotEmpty)
             ? '${pl.songCount} songs'
             : '',
-        imageUrl:
-            pl.thumbnailUrl.isNotEmpty ? pl.thumbnailUrl : null,
+        imageUrl: pl.thumbnailUrl.isNotEmpty ? pl.thumbnailUrl : null,
         isBrowsable: true,
         onPress: (complete, item) async {
           await _openPlaylistSongs(pl.playlistId, pl.title);
@@ -401,7 +400,8 @@ class AndroidAutoService extends GetxService {
     final l10n = l10nFromPrefs();
     printINFO('AndroidAuto: opening playlist $playlistId ($title)');
     final songs = await _fetchAlbumOrPlaylistSongs(playlistId: playlistId);
-    printINFO('AndroidAuto: playlist $playlistId fetched ${songs.length} songs');
+    printINFO(
+        'AndroidAuto: playlist $playlistId fetched ${songs.length} songs');
     if (songs.isEmpty) {
       await FlutterAndroidAuto.push(
         template: AAMessageTemplate(
@@ -504,8 +504,7 @@ class AndroidAutoService extends GetxService {
     await FlutterAndroidAuto.push(
       template: AAMessageTemplate(
         title: l10n.about,
-        message:
-            'Doudou v${settings.currentVersion}\n\n'
+        message: 'Doudou v${settings.currentVersion}\n\n'
             '${l10n.activeServer}: ${activeServer?.name ?? l10n.none}\n'
             '${l10n.serverType}: ${activeServer?.type.name ?? l10n.unknown}',
       ),

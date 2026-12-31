@@ -1,4 +1,3 @@
-import '/services/server_sync_service.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
@@ -35,6 +34,7 @@ import '/services/playback_diagnostics_service.dart';
 import '/services/playback_recovery.dart';
 import '/services/playback_transition_utils.dart';
 import '/services/background_task_guard.dart';
+import '/services/library_activity.dart';
 import '../utils/helper.dart';
 import '../utils/queue_shuffler.dart';
 import '../utils/server_storage.dart';
@@ -335,8 +335,7 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
     if (preloader == null || !data.playable || url == null) return;
     if (songId == _safeCurrentSongId()) return;
     preloader.preload(songId, url,
-        headers: _streamHeadersFor(url),
-        codec: data.audio?.audioCodec.name);
+        headers: _streamHeadersFor(url), codec: data.audio?.audioCodec.name);
   }
 
   void _prefetchUpcoming() {
@@ -1138,6 +1137,7 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
       ..replaceRange(0, this.queue.value.length, queue);
     this.queue.add(newQueue);
     originalQueue = queue.toList();
+    _syncDoudouQueueSoon();
     if (!_testable) {
       _prefetchCurrentAndUpcoming();
     }
@@ -1259,8 +1259,8 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
     if (ytHeaders != null) return ytHeaders;
     try {
       if (!Get.isRegistered<SettingsScreenController>()) return null;
-      final headers = Get.find<SettingsScreenController>()
-          .mediaRequestHeaders(url);
+      final headers =
+          Get.find<SettingsScreenController>().mediaRequestHeaders(url);
       return headers.isEmpty ? null : headers;
     } catch (e, st) {
       printWarning(
@@ -2173,6 +2173,46 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
     });
   }
 
+  void _syncDoudouQueueSoon() {
+    try {
+      if (!Get.isRegistered<SettingsScreenController>()) return;
+      final settings = Get.find<SettingsScreenController>();
+      if (settings.activeServer?.type != ServerType.doudou) return;
+      final tracks = queue.value.map(MediaItemBuilder.toJson).toList();
+      final index = _safeCurrentIndex ?? 0;
+      final positionMs = _player.position.inMilliseconds;
+      unawaited(settings.currentBackend
+          .syncQueue(tracks, currentIndex: index, positionMs: positionMs)
+          .catchError((Object e) {
+        printWarning('[RECOVERABLE][opId=audio.syncDoudouQueue] $e');
+      }));
+    } catch (e) {
+      printWarning('[RECOVERABLE][opId=audio.syncDoudouQueue.prepare] $e');
+    }
+  }
+
+  void _reportDoudouProgressSoon() {
+    try {
+      if (!Get.isRegistered<SettingsScreenController>()) return;
+      final settings = Get.find<SettingsScreenController>();
+      if (settings.activeServer?.type != ServerType.doudou) return;
+      final idx = _safeCurrentIndex;
+      if (idx == null || idx < 0 || idx >= queue.value.length) return;
+      final track = MediaItemBuilder.toJson(queue.value[idx]);
+      unawaited(settings.currentBackend
+          .reportProgress(
+        track,
+        positionMs: _player.position.inMilliseconds,
+        durationMs: queue.value[idx].duration?.inMilliseconds,
+      )
+          .catchError((Object e) {
+        printWarning('[RECOVERABLE][opId=audio.reportDoudouProgress] $e');
+      }));
+    } catch (e) {
+      printWarning('[RECOVERABLE][opId=audio.reportDoudouProgress.prepare] $e');
+    }
+  }
+
   Future<void> saveSessionData() async {
     if (Get.find<SettingsScreenController>().restorePlaybackSession.isFalse) {
       return;
@@ -2189,6 +2229,8 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
       await prevSessionData.putAll(
           {"queue": queueData, "position": position, "index": currIndex});
       await prevSessionData.close();
+      _reportDoudouProgressSoon();
+      _syncDoudouQueueSoon();
       printINFO("Saved session data");
     }
   }

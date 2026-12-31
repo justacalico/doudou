@@ -455,6 +455,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cancel => '取消';
 
   @override
+  String get confirm => 'Confirm';
+
+  @override
   String get create => '新建';
 
   @override
@@ -1048,6 +1051,43 @@ class AppLocalizationsZh extends AppLocalizations {
   String get scanning => '扫描中...';
 
   @override
+  String get scanNetwork => 'Scan network';
+
+  @override
+  String get manageSessions => 'Manage sessions';
+
+  @override
+  String get updateServer => 'Update server';
+
+  @override
+  String get rollbackServer => 'Roll back server';
+
+  @override
+  String get serverUpdateStarted => 'Server update started';
+
+  @override
+  String get serverRollbackStarted => 'Server rollback started';
+
+  @override
+  String get revoke => 'Revoke';
+
+  @override
+  String get downloadStorage => 'Download storage';
+
+  @override
+  String get downloadsArePerDevice =>
+      'Downloads are per-device. Server records are informational only.';
+
+  @override
+  String get cleanUp => 'Clean up';
+
+  @override
+  String get reconcile => 'Reconcile';
+
+  @override
+  String get noServersFound => 'No servers found';
+
+  @override
   String get downFilesFound => '找到已下载的文件';
 
   @override
@@ -1324,6 +1364,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get username => '用户名';
 
   @override
+  String get passwordChangeRequiredTitle => '创建新的服务器密码';
+
+  @override
+  String get passwordChangeRequiredMessage => '首次登录密码是临时密码。请先创建新密码，再使用此服务器。';
+
+  @override
+  String get newPassword => '新密码';
+
+  @override
+  String get confirmPassword => '确认密码';
+
+  @override
+  String get passwordsDoNotMatch => '两次输入的密码不一致';
+
+  @override
+  String get passwordTooShort => '密码长度至少为 10 个字符';
+
+  @override
+  String get changePassword => '更改密码';
+
+  @override
   String get password => '密码';
 
   @override
@@ -1501,9 +1562,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get autoRadioDes => '播放 YouTube Music 中的单首歌曲时自动启动电台模式';
 
   @override
-  String get resyncLibraryNow => '立即重新同步曲库';
-
-  @override
   String get playbackDiagnosticsRelease => '播放诊断（正式版）';
 
   @override
@@ -1559,12 +1617,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get done => 'Done';
-
-  @override
-  String get syncing => 'Syncing...';
-
-  @override
-  String get sync => 'Sync';
 
   @override
   String get accounts => 'ACCOUNTS';
@@ -1675,4 +1727,80 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noPlaylistsInLibrary => '曲库中暂无歌单';
+
+  @override
+  String get doudouServer => 'Doudou 服务器';
+
+  @override
+  String get serverVersionMismatch => '服务器版本不匹配';
+
+  @override
+  String get serverVersionClientNewer => '此客户端比服务器新。请尽快更新服务器。';
+
+  @override
+  String get serverVersionServerNewer => '服务器比此客户端新。请尽快更新应用。';
+
+  @override
+  String get serverVersionIncompatible => '此客户端和服务器不兼容。请先更新再继续。';
+
+  @override
+  String get serverUpdateAvailable => '服务器有可用更新';
+
+  @override
+  String get serverPlainHttpWarning => '此服务器使用明文 HTTP。请使用 TLS 或可信的专用网络。';
+
+  @override
+  String get invalidCredentials => '用户名或密码错误';
+
+  @override
+  String get credentialsRequired => '需要输入用户名和密码';
+
+  @override
+  String get server => 'Server';
+
+  @override
+  String get settingsServerDes => 'Manage server accounts and imports';
+
+  @override
+  String get manageAccounts => 'Manage accounts';
+
+  @override
+  String get importHmbBackup => 'Import backup (.hmb)';
+
+  @override
+  String get importingHmbBackup => 'Importing backup...';
+
+  @override
+  String get role => 'Role';
+
+  @override
+  String get admin => 'Admin';
+
+  @override
+  String get userRole => 'User';
+
+  @override
+  String get createAccount => 'Create account';
+
+  @override
+  String get newPasswordOptional => 'New password (optional)';
+
+  @override
+  String get deleteAccountConfirm =>
+      'Delete this account? This cannot be undone.';
+
+  @override
+  String hmbImportResult(
+      int imported, int skipped, int duplicates, int failed) {
+    return 'Imported $imported, skipped $skipped, duplicates $duplicates, failed $failed';
+  }
+
+  @override
+  String get edit => 'Edit';
+
+  @override
+  String get importHmb => '导入';
+
+  @override
+  String get importAccountPrompt => '选择此备份要导入到的账户';
 }

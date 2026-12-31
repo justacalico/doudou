@@ -20,6 +20,7 @@ import '../../fakes.dart';
 class _FakeBackend extends MusicBackend {
   Object? homeError;
   List<dynamic> homeResult = const [];
+  List<Map<String, dynamic>> historyResult = const [];
 
   @override
   BackendCapabilities get capabilities => const BackendCapabilities();
@@ -35,6 +36,9 @@ class _FakeBackend extends MusicBackend {
 
   @override
   Future<List<Map<String, dynamic>>> getFavoriteSongs() async => [];
+
+  @override
+  Future<List<Map<String, dynamic>>> getHistorySongs() async => historyResult;
 
   @override
   Future<void> setSongFavorite(String songId, bool favorite) async {}
@@ -138,8 +142,7 @@ void main() {
     }
   });
 
-  HomeScreenController putController() =>
-      Get.put(HomeScreenController());
+  HomeScreenController putController() => Get.put(HomeScreenController());
 
   group('loadContentFromDb', () {
     test('returns false when the box is empty', () async {
@@ -220,5 +223,25 @@ void main() {
       expect(ctrl.isLoadingYoutubeMusicHome.value, isFalse);
       expect(ctrl.networkError.value, isFalse);
     });
+  });
+  test('home continue listening uses server history outside YouTube Music',
+      () async {
+    settings.serverType = ServerType.doudou;
+    backend.historyResult = [
+      {
+        'videoId': 'server-history-1',
+        'title': 'Server history song',
+        'artists': [
+          {'name': 'Artist'}
+        ],
+      }
+    ];
+    final ctrl = putController();
+
+    await ctrl.refreshHomeLibrarySectionsFromControllers();
+    final sections = await ctrl.loadHomeLibrarySections();
+
+    expect(sections.continueListening.single.id, 'server-history-1');
+    expect(sections.continueListening.single.title, 'Server history song');
   });
 }

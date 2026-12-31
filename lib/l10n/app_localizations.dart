@@ -929,6 +929,12 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get cancel;
 
+  /// No description provided for @confirm.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Confirm'**
+  String get confirm;
+
   /// No description provided for @create.
   ///
   /// In en_AU, this message translates to:
@@ -2111,6 +2117,78 @@ abstract class AppLocalizations {
   /// **'Scanning...'**
   String get scanning;
 
+  /// No description provided for @scanNetwork.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Scan network'**
+  String get scanNetwork;
+
+  /// No description provided for @manageSessions.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Manage sessions'**
+  String get manageSessions;
+
+  /// No description provided for @updateServer.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Update server'**
+  String get updateServer;
+
+  /// No description provided for @rollbackServer.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Roll back server'**
+  String get rollbackServer;
+
+  /// No description provided for @serverUpdateStarted.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Server update started'**
+  String get serverUpdateStarted;
+
+  /// No description provided for @serverRollbackStarted.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Server rollback started'**
+  String get serverRollbackStarted;
+
+  /// No description provided for @revoke.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Revoke'**
+  String get revoke;
+
+  /// No description provided for @downloadStorage.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Download storage'**
+  String get downloadStorage;
+
+  /// No description provided for @downloadsArePerDevice.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Downloads are per-device. Server records are informational only.'**
+  String get downloadsArePerDevice;
+
+  /// No description provided for @cleanUp.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Clean up'**
+  String get cleanUp;
+
+  /// No description provided for @reconcile.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Reconcile'**
+  String get reconcile;
+
+  /// No description provided for @noServersFound.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'No servers found'**
+  String get noServersFound;
+
   /// No description provided for @downFilesFound.
   ///
   /// In en_AU, this message translates to:
@@ -2663,6 +2741,48 @@ abstract class AppLocalizations {
   /// **'Username'**
   String get username;
 
+  /// No description provided for @passwordChangeRequiredTitle.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Create a new server password'**
+  String get passwordChangeRequiredTitle;
+
+  /// No description provided for @passwordChangeRequiredMessage.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'The first sign-in password is temporary. Create a new password before using this server.'**
+  String get passwordChangeRequiredMessage;
+
+  /// No description provided for @newPassword.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'New password'**
+  String get newPassword;
+
+  /// No description provided for @confirmPassword.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Confirm password'**
+  String get confirmPassword;
+
+  /// No description provided for @passwordsDoNotMatch.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Passwords do not match'**
+  String get passwordsDoNotMatch;
+
+  /// No description provided for @passwordTooShort.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Passwords must be at least 10 characters'**
+  String get passwordTooShort;
+
+  /// No description provided for @changePassword.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Change password'**
+  String get changePassword;
+
   /// No description provided for @password.
   ///
   /// In en_AU, this message translates to:
@@ -3011,12 +3131,6 @@ abstract class AppLocalizations {
   /// **'Automatically start radio mode when playing a single song from YouTube Music'**
   String get autoRadioDes;
 
-  /// No description provided for @resyncLibraryNow.
-  ///
-  /// In en_AU, this message translates to:
-  /// **'Resync Library Now'**
-  String get resyncLibraryNow;
-
   /// No description provided for @playbackDiagnosticsRelease.
   ///
   /// In en_AU, this message translates to:
@@ -3130,18 +3244,6 @@ abstract class AppLocalizations {
   /// In en_AU, this message translates to:
   /// **'Done'**
   String get done;
-
-  /// No description provided for @syncing.
-  ///
-  /// In en_AU, this message translates to:
-  /// **'Syncing...'**
-  String get syncing;
-
-  /// No description provided for @sync.
-  ///
-  /// In en_AU, this message translates to:
-  /// **'Sync'**
-  String get sync;
 
   /// No description provided for @accounts.
   ///
@@ -3352,6 +3454,150 @@ abstract class AppLocalizations {
   /// In en_AU, this message translates to:
   /// **'No playlists in your library'**
   String get noPlaylistsInLibrary;
+
+  /// No description provided for @doudouServer.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Doudou server'**
+  String get doudouServer;
+
+  /// No description provided for @serverVersionMismatch.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Server version mismatch'**
+  String get serverVersionMismatch;
+
+  /// No description provided for @serverVersionClientNewer.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'This client is newer than the server. Update the server when possible.'**
+  String get serverVersionClientNewer;
+
+  /// No description provided for @serverVersionServerNewer.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'The server is newer than this client. Update the app when possible.'**
+  String get serverVersionServerNewer;
+
+  /// No description provided for @serverVersionIncompatible.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'This client and server are not compatible. Update before continuing.'**
+  String get serverVersionIncompatible;
+
+  /// No description provided for @serverUpdateAvailable.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'A server update is available'**
+  String get serverUpdateAvailable;
+
+  /// No description provided for @serverPlainHttpWarning.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'This server advertises plain HTTP. Use TLS or a trusted private network.'**
+  String get serverPlainHttpWarning;
+
+  /// No description provided for @invalidCredentials.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Incorrect username or password'**
+  String get invalidCredentials;
+
+  /// No description provided for @credentialsRequired.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Username and password are required'**
+  String get credentialsRequired;
+
+  /// No description provided for @server.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Server'**
+  String get server;
+
+  /// No description provided for @settingsServerDes.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Manage server accounts and imports'**
+  String get settingsServerDes;
+
+  /// No description provided for @manageAccounts.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Manage accounts'**
+  String get manageAccounts;
+
+  /// No description provided for @importHmbBackup.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Import backup (.hmb)'**
+  String get importHmbBackup;
+
+  /// No description provided for @importingHmbBackup.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Importing backup...'**
+  String get importingHmbBackup;
+
+  /// No description provided for @role.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Role'**
+  String get role;
+
+  /// No description provided for @admin.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Admin'**
+  String get admin;
+
+  /// No description provided for @userRole.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'User'**
+  String get userRole;
+
+  /// No description provided for @createAccount.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Create account'**
+  String get createAccount;
+
+  /// No description provided for @newPasswordOptional.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'New password (optional)'**
+  String get newPasswordOptional;
+
+  /// No description provided for @deleteAccountConfirm.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Delete this account? This cannot be undone.'**
+  String get deleteAccountConfirm;
+
+  /// No description provided for @hmbImportResult.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Imported {imported}, skipped {skipped}, duplicates {duplicates}, failed {failed}'**
+  String hmbImportResult(int imported, int skipped, int duplicates, int failed);
+
+  /// No description provided for @edit.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Edit'**
+  String get edit;
+
+  /// No description provided for @importHmb.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Import'**
+  String get importHmb;
+
+  /// No description provided for @importAccountPrompt.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Choose which account this backup imports into'**
+  String get importAccountPrompt;
 }
 
 class _AppLocalizationsDelegate

@@ -45,18 +45,16 @@ mixin _SettingsScreenControllerBase on GetxController {
   final servers = <SettingsServer>[].obs;
   final activeServerId = RxnInt();
   final demoServerNoticePending = false.obs;
+  final doudouServerCompatibility = Rxn<ServerCompatibility>();
+  final doudouServerSecurityWarnings = <String>[].obs;
+  final doudouServerUpdateAvailable = false.obs;
+  final doudouServerLatestVersion = RxnString();
 
   String get currentVersion =>
       _currentVersion.value.isEmpty ? '0.0.0' : _currentVersion.value;
 
-  /// Local servers plus the ones the connected sync server hands out.
-  /// Anything that picks or resolves a backend reads from here; only the
-  /// local half is ever written to AppPrefs.
-  List<SettingsServer> get allServers => [
-        ...servers,
-        if (Get.isRegistered<ServerSyncService>())
-          ...Get.find<ServerSyncService>().remoteServers,
-      ];
+  /// Anything that picks or resolves a backend reads from here.
+  List<SettingsServer> get allServers => servers;
 
   SettingsServer? get activeServer {
     final id = activeServerId.value;
@@ -170,6 +168,7 @@ mixin _SettingsScreenControllerBase on GetxController {
   Future<void> _setInitValue();
   void _persistServers();
   void _onActiveServerChanged();
+  void _refreshDoudouServerMeta();
   Future<void> _migrateGlobalToServerSpecific();
   Future<String?> testServerConnection(SettingsServer server);
   void addServerWithCredentials(
@@ -187,7 +186,6 @@ mixin _SettingsScreenControllerBase on GetxController {
   void removeServer(int id);
   void setActiveServer(int id);
   void ensureActiveServerValid();
-  void onRemoteServersChanged();
   String _serverTypeLabel(ServerType type);
   void invalidateBackendCache();
   void setAppLanguage(String? val);
@@ -234,5 +232,4 @@ mixin _SettingsScreenControllerBase on GetxController {
   Future<void> unlinkPiped();
   Future<void> resetAppSettingsToDefault();
   Future<void> closeAllDatabases();
-  Future<void> resyncLibraryNow();
 }

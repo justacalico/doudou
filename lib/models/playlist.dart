@@ -28,7 +28,8 @@ class Playlist {
       required this.thumbnailUrl,
       this.songCount,
       this.isPipedPlaylist = false,
-      this.isCloudPlaylist = true});
+      this.isCloudPlaylist = true,
+      this.isMutable = false});
   final String playlistId;
   String title;
   final bool isPipedPlaylist;
@@ -36,7 +37,11 @@ class Playlist {
   String thumbnailUrl;
   final String? songCount;
   final bool isCloudPlaylist;
+  final bool isMutable;
   static const thumbPlaceholderUrl = "";
+
+  bool get supportsItemRemoval =>
+      isMutable || isPipedPlaylist || !isCloudPlaylist;
 
   factory Playlist.fromJson(Map<dynamic, dynamic> json) {
     final rawUrl = json["thumbnails"] != null &&
@@ -45,13 +50,14 @@ class Playlist {
         ? (json["thumbnails"][0]["url"] as String)
         : "";
     return Playlist(
-      title: json["title"],
-      playlistId: json["playlistId"] ?? json["browseId"],
-      thumbnailUrl: rawUrl.isEmpty ? "" : Thumbnail(rawUrl).extraHigh,
-      description: json["description"] ?? "Playlist",
-      songCount: json['itemCount'],
-      isPipedPlaylist: json["isPipedPlaylist"] ?? false,
-      isCloudPlaylist: json["isCloudPlaylist"] ?? true);
+        title: json["title"],
+        playlistId: json["playlistId"] ?? json["browseId"],
+        thumbnailUrl: rawUrl.isEmpty ? "" : Thumbnail(rawUrl).extraHigh,
+        description: json["description"] ?? "Playlist",
+        songCount: json['itemCount'],
+        isPipedPlaylist: json["isPipedPlaylist"] ?? false,
+        isCloudPlaylist: json["isCloudPlaylist"] ?? true,
+        isMutable: json["isMutable"] ?? false);
   }
 
   Map<String, dynamic> toJson() => {
@@ -63,7 +69,8 @@ class Playlist {
         ],
         "itemCount": songCount,
         "isPipedPlaylist": isPipedPlaylist,
-        "isCloudPlaylist": isCloudPlaylist
+        "isCloudPlaylist": isCloudPlaylist,
+        "isMutable": isMutable
       };
 
   Playlist copyWith({String? title, String? thumbnailUrl}) {
@@ -74,7 +81,8 @@ class Playlist {
         description: description,
         songCount: songCount,
         isPipedPlaylist: isPipedPlaylist,
-        isCloudPlaylist: isCloudPlaylist);
+        isCloudPlaylist: isCloudPlaylist,
+        isMutable: isMutable);
   }
 
   // Converts this object to a MediaItem object.

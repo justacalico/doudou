@@ -1,0 +1,8 @@
+.git
+build
+.dart_tool
+server/target
+target
+**/target
+coverage
+test/goldens/failures

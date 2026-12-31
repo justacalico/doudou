@@ -70,10 +70,12 @@ mixin _PlayerPlaybackMixin on _PlayerControllerBase {
 
     // Auto-start radio for single songs on YouTube Music if enabled
     if (!radio && isYouTube && playlistid == null) {
-      final autoRadioEnabled = Hive.box("AppPrefs").get("autoRadioEnabled") ?? true;
+      final autoRadioEnabled =
+          Hive.box("AppPrefs").get("autoRadioEnabled") ?? true;
       if (autoRadioEnabled) {
         radio = true;
-        printINFO('Auto-radio enabled for pushSongToQueue: ${mediaItem?.title}');
+        printINFO(
+            'Auto-radio enabled for pushSongToQueue: ${mediaItem?.title}');
         _diag.logEvent(
           category: 'radio',
           message: 'radio_auto_enabled',
@@ -164,8 +166,7 @@ mixin _PlayerPlaybackMixin on _PlayerControllerBase {
             return;
           }
           await _audioHandler.updateQueue(radioQueue);
-          printINFO(
-              'Radio: queue replaced with ${radioQueue.length} tracks');
+          printINFO('Radio: queue replaced with ${radioQueue.length} tracks');
           if (isShuffleModeEnabled.isTrue) {
             await _audioHandler.customAction("shuffleCmd", {"index": 0});
           }
@@ -232,15 +233,15 @@ mixin _PlayerPlaybackMixin on _PlayerControllerBase {
     final settings = Get.find<SettingsScreenController>();
     final server = settings.activeServer;
     final isYouTube = server?.type == ServerType.youtubeMusic;
-    final autoRadioEnabled = Hive.box("AppPrefs").get("autoRadioEnabled") ?? true;
+    final autoRadioEnabled =
+        Hive.box("AppPrefs").get("autoRadioEnabled") ?? true;
 
     isRadioModeOn = false;
     isSupermixModeOn = false;
     //open player pane,set current song and push first song into playing list,
 
     /// update playing from value
-    playinfrom.value =
-        playfrom ?? PlayingFrom(type: PlayingFromType.selection);
+    playinfrom.value = playfrom ?? PlayingFrom(type: PlayingFromType.selection);
 
     //for changing home content based on last interation
     Future.delayed(const Duration(seconds: 3), () {
@@ -261,7 +262,8 @@ mixin _PlayerPlaybackMixin on _PlayerControllerBase {
     // Auto-start radio for single songs on YouTube Music if enabled
     // Start after song begins playing to prevent loading delay
     if (isYouTube && autoRadioEnabled && mediaItems.length == 1) {
-      printINFO('Auto-radio will start for single song: ${mediaItems[index].title}');
+      printINFO(
+          'Auto-radio will start for single song: ${mediaItems[index].title}');
       // Wait for song to start playing before starting radio
       _listenForPlaybackToStartRadio(mediaItems[index]);
     }
@@ -271,7 +273,8 @@ mixin _PlayerPlaybackMixin on _PlayerControllerBase {
       // Set radio initiator to last song for continuation
       radioInitiatorItem = mediaItems.last;
       // Don't set isRadioModeOn yet - will be set when reaching last song
-      printINFO('Radio mode prepared for album: ${playfrom?.nameString}, will continue after last song');
+      printINFO(
+          'Radio mode prepared for album: ${playfrom?.nameString}, will continue after last song');
     }
   }
 
@@ -294,14 +297,27 @@ mixin _PlayerPlaybackMixin on _PlayerControllerBase {
 
   Future<void> _playFromContext(String songId, String libraryId) async {
     // 1. Try Hive box with this ID (works for SongDownloads, LIBRP, LIBFAV,
-    //    and cached album/playlist boxes)
-    if (await _playFromLibraryBox(songId, libraryId)) return;
+    //    and cached album/playlist boxes when Hive owns them)
+    final settings = Get.find<SettingsScreenController>();
+    final isFavoriteActivity = libraryId == libFavBoxName(currentServerId());
+    final isHistoryActivity =
+        libraryId == recentlyPlayedBoxName(currentServerId());
+    final serverOwnsActivity = isFavoriteActivity
+        ? serverOwnsLibraryFavorites(settings)
+        : isHistoryActivity && serverOwnsLibraryHistory(settings);
+    final useHiveActivity =
+        (!isFavoriteActivity && !isHistoryActivity) || !serverOwnsActivity;
+    if (useHiveActivity && await _playFromLibraryBox(songId, libraryId)) {
+      return;
+    }
 
     // 2. If libraryId is a known root (home, albums, etc.) or an
     //    album/playlist browse ID, fetch songs via MediaLibrary
     if (libraryId.isNotEmpty) {
       try {
-        final songs = await (_audioHandler as MyAudioHandler).mediaLibrary.getByRootId(libraryId);
+        final songs = await (_audioHandler as MyAudioHandler)
+            .mediaLibrary
+            .getByRootId(libraryId);
         final idx = songs.indexWhere((s) => s.id == songId);
         if (idx >= 0 && songs.isNotEmpty) {
           playPlayListSong(songs, idx);
@@ -343,10 +359,11 @@ mixin _PlayerPlaybackMixin on _PlayerControllerBase {
   Future<void> _playFromAnyBox(String songId) async {
     final sid = currentServerId();
     // Try known library boxes first
+    final settings = Get.find<SettingsScreenController>();
     final boxNames = [
       songDownloadsBoxName(sid),
-      recentlyPlayedBoxName(sid),
-      libFavBoxName(sid),
+      if (!serverOwnsLibraryHistory(settings)) recentlyPlayedBoxName(sid),
+      if (!serverOwnsLibraryFavorites(settings)) libFavBoxName(sid),
     ];
     for (final name in boxNames) {
       final found = await _playFromLibraryBox(songId, name);
@@ -372,5 +389,4 @@ mixin _PlayerPlaybackMixin on _PlayerControllerBase {
   void _playViaAndroidAuto(String songId, String libraryId) {
     _playFromContext(songId, libraryId);
   }
-
 }

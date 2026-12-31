@@ -42,6 +42,15 @@ class BackendCapabilities {
     hasCharts: false,
   );
 
+  static const BackendCapabilities doudou = BackendCapabilities(
+    hasVideos: false,
+    hasCommunityPlaylists: false,
+    hasFeaturedPlaylists: false,
+    hasTrending: false,
+    hasDiscoverContent: false,
+    hasCharts: false,
+  );
+
   static const BackendCapabilities plex = BackendCapabilities(
     hasVideos: false,
     hasCommunityPlaylists: false,

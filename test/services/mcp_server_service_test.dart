@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:doudou/mcp/mcp_protocol.dart';
 import 'package:doudou/mcp/mcp_tools.dart';
 import 'package:doudou/models/playlist.dart';
+import 'package:doudou/models/server.dart';
 import 'package:doudou/services/backend/music_backend.dart';
 import 'package:doudou/services/backend/noop_backend.dart';
 import 'package:doudou/services/mcp/mcp_app_bridge.dart';
@@ -102,8 +103,7 @@ class FakeMcpAppBridge implements McpAppBridge {
   }
 
   @override
-  Future<void> playQueueIndex(int index) async =>
-      _rec('playQueueIndex:$index');
+  Future<void> playQueueIndex(int index) async => _rec('playQueueIndex:$index');
 
   @override
   Future<void> removeQueueIndex(int index) async =>
@@ -113,8 +113,7 @@ class FakeMcpAppBridge implements McpAppBridge {
   Future<void> clearQueue() async => _rec('clearQueue');
 
   @override
-  Future<void> playSong(Map<String, Object?> song,
-      {bool radio = false}) async {
+  Future<void> playSong(Map<String, Object?> song, {bool radio = false}) async {
     _rec('playSong${radio ? ':radio' : ''}');
     songCalls.add(song);
   }
@@ -169,11 +168,19 @@ class FakeMcpAppBridge implements McpAppBridge {
 class FakeBackend extends NoOpBackend {
   List<Playlist> playlists = [];
   Map<String, dynamic> playlistSongs = {};
+  List<Map<String, dynamic>> favoriteSongs = [];
+  List<Map<String, dynamic>> historySongs = [];
   String? lastPlaylistId;
   String? lastAlbumId;
 
   @override
   Future<List<Playlist>> getLibraryPlaylists() async => playlists;
+
+  @override
+  Future<List<Map<String, dynamic>>> getFavoriteSongs() async => favoriteSongs;
+
+  @override
+  Future<List<Map<String, dynamic>>> getHistorySongs() async => historySongs;
 
   @override
   Future<Map<String, dynamic>> getPlaylistOrAlbumSongs(
@@ -205,8 +212,7 @@ void main() {
   McpServerService? svc;
 
   setUp(() async {
-    Hive.init(
-        '/tmp/doudou_mcp_test_${DateTime.now().microsecondsSinceEpoch}');
+    Hive.init('/tmp/doudou_mcp_test_${DateTime.now().microsecondsSinceEpoch}');
     box = await Hive.openBox('AppPrefs_mcp_test');
     bridge = FakeMcpAppBridge();
   });
@@ -271,8 +277,7 @@ void main() {
       final client = HttpClient();
       try {
         final uri = Uri.parse(svc!.listenUrl);
-        final req =
-            await client.post(uri.host, uri.port, uri.path);
+        final req = await client.post(uri.host, uri.port, uri.path);
         req.headers.contentType = ContentType.json;
         req.write(jsonEncode({
           'jsonrpc': '2.0',
@@ -293,8 +298,7 @@ void main() {
       }
     });
 
-    test('setPort validates, persists and restarts a running server',
-        () async {
+    test('setPort validates, persists and restarts a running server', () async {
       makeService();
       svc!.onInit();
       svc!.port.value = 0;
@@ -304,8 +308,7 @@ void main() {
       expect(await svc!.setPort(70000), isFalse);
       expect(await svc!.setPort(0), isFalse);
 
-      final probe = await ServerSocket.bind(
-          InternetAddress.loopbackIPv4, 0);
+      final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final freePort = probe.port;
       await probe.close();
 
@@ -356,8 +359,7 @@ void main() {
       await toolByName(tools, 'pause').handler({});
       await toolByName(tools, 'next').handler({});
       await toolByName(tools, 'previous').handler({});
-      expect(bridge.calls,
-          containsAll(['play', 'pause', 'next', 'previous']));
+      expect(bridge.calls, containsAll(['play', 'pause', 'next', 'previous']));
     });
 
     test('toggle_play pauses while playing', () async {
@@ -383,22 +385,18 @@ void main() {
       final tools = buildDoudouMcpTools(bridge);
       await toolByName(tools, 'set_volume').handler({'volume': 42});
       expect(bridge.volume, 42);
-      expect(
-          () => toolByName(tools, 'set_volume')
-              .handler({'volume': 200}),
+      expect(() => toolByName(tools, 'set_volume').handler({'volume': 200}),
           throwsA(isA<McpRpcError>()));
     });
 
     test('set_shuffle and set_repeat reach the bridge', () async {
       final tools = buildDoudouMcpTools(bridge);
-      await toolByName(tools, 'set_shuffle')
-          .handler({'enabled': true});
+      await toolByName(tools, 'set_shuffle').handler({'enabled': true});
       expect(bridge.shuffle, isTrue);
       await toolByName(tools, 'set_repeat').handler({'mode': 'all'});
       expect(bridge.repeat, 'all');
       expect(
-          () => toolByName(tools, 'set_repeat')
-              .handler({'mode': 'sometimes'}),
+          () => toolByName(tools, 'set_repeat').handler({'mode': 'sometimes'}),
           throwsA(isA<McpRpcError>()));
     });
 
@@ -406,9 +404,7 @@ void main() {
       final tools = buildDoudouMcpTools(bridge);
       await toolByName(tools, 'play_queue_item').handler({'index': 1});
       expect(bridge.calls, contains('playQueueIndex:1'));
-      expect(
-          () => toolByName(tools, 'play_queue_item')
-              .handler({'index': 7}),
+      expect(() => toolByName(tools, 'play_queue_item').handler({'index': 7}),
           throwsA(isA<McpRpcError>()));
     });
 
@@ -446,7 +442,10 @@ void main() {
 
     test('play_song prefers a whole song object', () async {
       final tools = buildDoudouMcpTools(bridge);
-      final raw = {'videoId': 'raw', 'extra': {'nested': true}};
+      final raw = {
+        'videoId': 'raw',
+        'extra': {'nested': true}
+      };
       await toolByName(tools, 'play_song').handler({'song': raw});
       expect(bridge.songCalls.single, raw);
     });
@@ -464,8 +463,7 @@ void main() {
       expect(bridge.calls, contains('playSong:radio'));
     });
 
-    test('enqueue_song and play_next_song report the queue index',
-        () async {
+    test('enqueue_song and play_next_song report the queue index', () async {
       final tools = buildDoudouMcpTools(bridge);
       final enq = await toolByName(tools, 'enqueue_song')
           .handler({'video_id': 'v'}) as Map;
@@ -477,8 +475,8 @@ void main() {
 
     test('search passes query, filter and limit', () async {
       final tools = buildDoudouMcpTools(bridge);
-      final res = await toolByName(tools, 'search').handler(
-          {'query': 'hello', 'filter': 'songs', 'limit': 5}) as Map;
+      final res = await toolByName(tools, 'search')
+          .handler({'query': 'hello', 'filter': 'songs', 'limit': 5}) as Map;
       expect(res, bridge.searchResult);
       expect(bridge.calls, contains('search:hello:songs:5'));
     });
@@ -494,15 +492,13 @@ void main() {
       final res = await toolByName(tools, 'get_playlist_songs')
           .handler({'playlist_id': 'a'}) as Map;
       expect(res['tracks'], isNotEmpty);
-      expect(bridge.calls,
-          contains('getPlaylistOrAlbumSongs:a:null:100'));
+      expect(bridge.calls, contains('getPlaylistOrAlbumSongs:a:null:100'));
     });
 
     test('toggle_favorite reports the new state', () async {
       bridge.favoriteResult = true;
       final tools = buildDoudouMcpTools(bridge);
-      final res =
-          await toolByName(tools, 'toggle_favorite').handler({}) as Map;
+      final res = await toolByName(tools, 'toggle_favorite').handler({}) as Map;
       expect(res['favorite'], isTrue);
     });
 
@@ -600,19 +596,40 @@ void main() {
       expect(tracks.single['title'], 'Song fav1');
     });
 
+    test('server-backed built-ins come from the backend instead of Hive',
+        () async {
+      final settings = Get.find<SettingsScreenController>() as BackendSettings;
+      settings.serverType = ServerType.doudou;
+      backend.favoriteSongs = [
+        {'videoId': 'server-fav', 'title': 'Server favorite'}
+      ];
+      backend.historySongs = [
+        {'videoId': 'server-history', 'title': 'Server history'}
+      ];
+      await Hive.box('LIBFAV').put('stale', storedSong('stale'));
+      await Hive.box('LIBRP').put('stale', storedSong('stale'));
+
+      final favorites =
+          await realBridge.getPlaylistOrAlbumSongs(playlistId: 'LIBFAV');
+      final history =
+          await realBridge.getPlaylistOrAlbumSongs(playlistId: 'LIBRP');
+
+      expect((favorites['tracks'] as List).map((t) => t['videoId']),
+          ['server-fav']);
+      expect((history['tracks'] as List).map((t) => t['videoId']),
+          ['server-history']);
+    });
+
     test('getPlaylistOrAlbumSongs lists LIBRP newest first', () async {
       // Hive iterates values in key order; the box stores oldest first.
       await Hive.box('LIBRP').put('k1', storedSong('old'));
       await Hive.box('LIBRP').put('k2', storedSong('new'));
 
-      final res =
-          await realBridge.getPlaylistOrAlbumSongs(playlistId: 'LIBRP');
-      expect((res['tracks'] as List).map((t) => t['videoId']),
-          ['new', 'old']);
+      final res = await realBridge.getPlaylistOrAlbumSongs(playlistId: 'LIBRP');
+      expect((res['tracks'] as List).map((t) => t['videoId']), ['new', 'old']);
     });
 
-    test('getPlaylistOrAlbumSongs honours the limit for built-ins',
-        () async {
+    test('getPlaylistOrAlbumSongs honours the limit for built-ins', () async {
       for (final id in ['a', 'b', 'c']) {
         await Hive.box('SongsCache').put(id, storedSong(id));
       }
@@ -630,8 +647,7 @@ void main() {
         ]
       };
 
-      final res =
-          await realBridge.getPlaylistOrAlbumSongs(playlistId: 'PL9');
+      final res = await realBridge.getPlaylistOrAlbumSongs(playlistId: 'PL9');
       expect(backend.lastPlaylistId, 'PL9');
       expect((res['tracks'] as List).single['videoId'], 'srv1');
     });

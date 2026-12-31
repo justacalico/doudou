@@ -19,7 +19,6 @@ mixin _PlayerFavMixin on _PlayerControllerBase {
       if (stillCurrent()) {
         isCurrentSongFav.value = favBox.containsKey(song.id);
       }
-      await pullLibraryBoxes({boxName});
       if (stillCurrent()) {
         isCurrentSongFav.value = favBox.containsKey(song.id);
       }
@@ -87,19 +86,13 @@ mixin _PlayerFavMixin on _PlayerControllerBase {
 
   Future<void> _addToRP(MediaItem mediaItem) async {
     if (recentItem != mediaItem) {
-      final box = await Hive.openBox(recentlyPlayedBoxName(currentServerId()));
       String? removedSongId;
-      if (box.keys.length >= 30) {
-        removedSongId = box.getAt(0)['videoId'];
-        box.deleteAt(0);
+      try {
+        removedSongId = await recordLibraryHistory(mediaItem);
+      } catch (e, st) {
+        printWarning(
+            '[RECOVERABLE][opId=player.addToRecentlyPlayed.record] Failed to record playback history for songId=${mediaItem.id}: $e\n$st');
       }
-      final valuesCopy = box.values.toList();
-      for (int i = valuesCopy.length - 1; i >= 0; i--) {
-        if (valuesCopy[i]['videoId'] == mediaItem.id) {
-          box.deleteAt(i);
-        }
-      }
-      box.add(MediaItemBuilder.toJson(mediaItem));
       try {
         final playlistController = Get.find<PlaylistScreenController>(
             tag: const Key("LIBRP").hashCode.toString());
@@ -120,5 +113,4 @@ mixin _PlayerFavMixin on _PlayerControllerBase {
     }
     recentItem = mediaItem;
   }
-
 }

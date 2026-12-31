@@ -39,7 +39,7 @@ abstract class PlaylistAlbumScreenControllerBase extends GetxController {
   void fetchAlbumDetails(Album? album_, String albumId);
 
   @protected
-  void fetchPlaylistDetails(Playlist? playlist_, String playlistId);
+  Future<void> fetchPlaylistDetails(Playlist? playlist_, String playlistId);
 
   Future<void> fetchSongsfromDatabase(String id) async {
     final box = await Hive.openBox(id);

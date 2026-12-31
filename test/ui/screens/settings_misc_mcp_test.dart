@@ -4,7 +4,6 @@ import 'package:doudou/l10n/app_localizations.dart';
 import 'package:doudou/models/server.dart';
 import 'package:doudou/services/library_sync_service.dart';
 import 'package:doudou/services/mcp_server_service.dart';
-import 'package:doudou/services/server_sync_service.dart';
 import 'package:doudou/ui/screens/Settings/settings_screen.dart';
 import 'package:doudou/ui/screens/Settings/settings_screen_controller.dart';
 import 'package:doudou/ui/utils/theme_controller.dart';
@@ -37,12 +36,9 @@ void main() {
     dir = await Directory.systemTemp.createTemp('settings_misc_mcp_test_');
     Hive.init(dir.path);
     await Hive.openBox('AppPrefs');
-    // A non-YouTube active server keeps the servers view's resync Obx
-    // reading an observable, which GetX requires.
     Get.put<SettingsScreenController>(
         FakeSettingsScreenController()..serverType = ServerType.jellyfin);
     Get.put<LibrarySyncService>(FakeLibrarySyncService());
-    Get.put<ServerSyncService>(ServerSyncService());
     // supported:false keeps onInit from starting a real socket; the tile is
     // still rendered because it is gated on the desktop platform check.
     Get.put<McpServerService>(McpServerService(

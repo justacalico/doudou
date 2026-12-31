@@ -10,7 +10,6 @@ import 'package:doudou/services/mcp_server_service.dart';
 import 'package:doudou/services/music_service.dart';
 import 'package:doudou/services/piped_service.dart';
 import 'package:doudou/services/playback_diagnostics_service.dart';
-import 'package:doudou/services/server_sync_service.dart';
 import 'package:doudou/services/tv_service.dart';
 import 'package:doudou/ui/player/player_controller.dart';
 import 'package:doudou/ui/screens/Album/album_screen_controller.dart';
@@ -88,8 +87,8 @@ class FakeLibraryPlaylistsController extends LibraryPlaylistsController {
   // ignore: must_call_super
   void onInit() {
     libraryPlaylists = RxList([...builtins, ...extraPlaylists]);
-    controller = AnimationController(
-        vsync: this, duration: const Duration(seconds: 5));
+    controller =
+        AnimationController(vsync: this, duration: const Duration(seconds: 5));
     isContentFetched.value = true;
   }
 }
@@ -124,8 +123,8 @@ class FakePlaylistScreenController extends PlaylistScreenController {
         vsync: this, duration: const Duration(milliseconds: 400))
       ..value = 1.0;
     _scaleAnim = Tween<double>(begin: 0, end: 1).animate(_anim);
-    _heightAnim = Tween<double>(begin: 10, end: 75).animate(
-        CurvedAnimation(parent: _anim, curve: Curves.easeOutBack));
+    _heightAnim = Tween<double>(begin: 10, end: 75)
+        .animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutBack));
   }
 
   @override
@@ -148,8 +147,8 @@ class FakeAlbumScreenController extends AlbumScreenController {
         vsync: this, duration: const Duration(milliseconds: 400))
       ..value = 1.0;
     _scaleAnim = Tween<double>(begin: 0, end: 1).animate(_anim);
-    _heightAnim = Tween<double>(begin: 10, end: 75).animate(
-        CurvedAnimation(parent: _anim, curve: Curves.easeOutBack));
+    _heightAnim = Tween<double>(begin: 10, end: 75)
+        .animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutBack));
   }
 
   @override
@@ -166,8 +165,7 @@ class FakeArtistScreenController extends ArtistScreenController {
   void onInit() {}
 }
 
-class FakeSearchResultScreenController
-    extends SearchResultScreenController {
+class FakeSearchResultScreenController extends SearchResultScreenController {
   @override
   // ignore: must_call_super
   void onReady() {}
@@ -222,7 +220,6 @@ Future<GoldenDeps> installGoldenDeps({
   Get.put<LibrarySyncService>(FakeLibrarySyncService());
   Get.put<TvService>(TvService());
   Get.put<PipedServices>(PipedServices());
-  Get.put<ServerSyncService>(ServerSyncService());
   Get.put<McpServerService>(McpServerService());
   Get.put<DiscordRpcService>(DiscordRpcService());
   Get.put<AppSettingsController>(AppSettingsController());

@@ -33,7 +33,8 @@ class MediaLibrary {
         return getSongs();
       case favoritesRootId:
         _lastBrowseId = favoritesRootId;
-        return getLibSongs(libFavBoxName(currentServerId()));
+        return getActivitySongs(LibraryActivityCollection.favorites,
+            libFavBoxName(currentServerId()));
       case albumsRootId:
         _lastBrowseId = albumsRootId;
         return getAlbums();
@@ -53,13 +54,22 @@ class MediaLibrary {
         return getPlaylists();
       case recentlyPlayedRootId:
         _lastBrowseId = recentlyPlayedRootId;
-        return getLibSongs(recentlyPlayedBoxName(currentServerId()));
+        return getActivitySongs(LibraryActivityCollection.history,
+            recentlyPlayedBoxName(currentServerId()));
       case AudioService.recentRootId:
         _lastBrowseId = recentlyPlayedRootId;
-        return getLibSongs(recentlyPlayedBoxName(currentServerId()));
+        return getActivitySongs(LibraryActivityCollection.history,
+            recentlyPlayedBoxName(currentServerId()));
       default:
         // Browsing into a specific album/playlist — track it
         _lastBrowseId = id;
+        final serverId = currentServerId();
+        if (id == libFavBoxName(serverId)) {
+          return getActivitySongs(LibraryActivityCollection.favorites, id);
+        }
+        if (id == recentlyPlayedBoxName(serverId)) {
+          return getActivitySongs(LibraryActivityCollection.history, id);
+        }
         return getLibSongs(id).then((songs) async {
           if (songs.isNotEmpty) return songs;
           return _fetchFromBackend(id);
@@ -180,13 +190,15 @@ class MediaLibrary {
 
         // 1. Quick picks (discover content from backend)
         final quickPicks = homeCtrl.quickPicks.value.songList;
-        printINFO('MediaLibrary: getHomeItems quick picks: ${quickPicks.length}');
+        printINFO(
+            'MediaLibrary: getHomeItems quick picks: ${quickPicks.length}');
         allSongs.addAll(quickPicks);
 
         // 2. Home library sections
         try {
           final sections = await homeCtrl.loadHomeLibrarySections();
-          printINFO('MediaLibrary: getHomeItems sections - continueListening=${sections.continueListening.length}, freshPicks=${sections.freshPicks.length}, basedOnFavorites=${sections.basedOnFavorites.length}');
+          printINFO(
+              'MediaLibrary: getHomeItems sections - continueListening=${sections.continueListening.length}, freshPicks=${sections.freshPicks.length}, basedOnFavorites=${sections.basedOnFavorites.length}');
 
           // Skip continueListening (recently played) — too much space in car UI
           for (final item in sections.freshPicks) {
@@ -204,14 +216,18 @@ class MediaLibrary {
 
         printINFO('MediaLibrary: getHomeItems total: ${allSongs.length}');
         if (allSongs.isNotEmpty) {
-          return allSongs.map((s) => MediaItem(
-            id: s.id,
-            title: s.title,
-            artist: s.artist,
-            artUri: s.artUri,
-            extras: {'libraryId': songDownloadsBoxName(currentServerId())},
-            playable: true,
-          )).toList();
+          return allSongs
+              .map((s) => MediaItem(
+                    id: s.id,
+                    title: s.title,
+                    artist: s.artist,
+                    artUri: s.artUri,
+                    extras: {
+                      'libraryId': songDownloadsBoxName(currentServerId())
+                    },
+                    playable: true,
+                  ))
+              .toList();
         }
       }
     } catch (e) {
@@ -234,14 +250,18 @@ class MediaLibrary {
         }
         final songs = ctrl.librarySongsList.toList();
         printINFO('MediaLibrary: getSongs from controller: ${songs.length}');
-        return songs.map((s) => MediaItem(
-          id: s.id,
-          title: s.title,
-          artist: s.artist,
-          artUri: s.artUri,
-          extras: {'libraryId': songDownloadsBoxName(currentServerId())},
-          playable: true,
-        )).toList();
+        return songs
+            .map((s) => MediaItem(
+                  id: s.id,
+                  title: s.title,
+                  artist: s.artist,
+                  artUri: s.artUri,
+                  extras: {
+                    'libraryId': songDownloadsBoxName(currentServerId())
+                  },
+                  playable: true,
+                ))
+            .toList();
       }
     } catch (e) {
       printWarning('MediaLibrary: getSongs from controller failed: $e');
@@ -285,7 +305,8 @@ class MediaLibrary {
         final playlists = ctrl.libraryPlaylists
             .where((p) => p.playlistId != 'LIBFAV')
             .toList();
-        printINFO('MediaLibrary: getPlaylists from controller: ${playlists.length}');
+        printINFO(
+            'MediaLibrary: getPlaylists from controller: ${playlists.length}');
         return playlists.map((p) => p.toMediaItem()).toList();
       }
     } catch (e) {
@@ -310,9 +331,26 @@ class MediaLibrary {
     return playlists;
   }
 
+  Future<List<MediaItem>> getActivitySongs(
+    LibraryActivityCollection collection,
+    String libraryId,
+  ) async {
+    final songs = await loadLibraryActivitySongs(collection);
+    return songs
+        .map((song) => MediaItem(
+              id: song.id,
+              title: song.title,
+              artist: song.artist,
+              artUri: song.artUri,
+              duration: song.duration,
+              extras: {...?song.extras, 'libraryId': libraryId},
+              playable: true,
+            ))
+        .toList();
+  }
+
   Future<List<MediaItem>> getLibSongs(String libId) async {
     Box<dynamic> box;
-    await pullLibraryBoxes({libId});
     try {
       box = await Hive.openBox(libId);
     } catch (e) {
@@ -354,13 +392,13 @@ class MediaLibrary {
           .map((item) => MediaItemBuilder.fromJson(item))
           .whereType<MediaItem>()
           .map((song) => MediaItem(
-            id: song.id,
-            title: song.title,
-            artist: song.artist,
-            artUri: song.artUri,
-            extras: {'libraryId': id},
-            playable: true,
-          ))
+                id: song.id,
+                title: song.title,
+                artist: song.artist,
+                artUri: song.artUri,
+                extras: {'libraryId': id},
+                playable: true,
+              ))
           .toList();
       printINFO('MediaLibrary: _fetchFromBackend for $id: ${songs.length}');
       return songs;

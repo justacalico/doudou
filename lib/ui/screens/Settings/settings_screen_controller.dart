@@ -15,9 +15,9 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../../../utils/server_storage.dart';
 import '../../../utils/update_check_flag_file.dart';
+import '/services/doudou_auth_flow_service.dart';
 import '/services/piped_service.dart';
 import '/services/library_sync_service.dart';
-import '/services/server_sync_service.dart';
 import '/services/playback_diagnostics_service.dart';
 import '/services/discord_rpc_service.dart';
 import '/services/export_service.dart';
@@ -36,7 +36,9 @@ import '/services/backend/backend_factory.dart';
 import '/services/backend/jellyfin_backend.dart';
 import '/services/backend/music_backend.dart';
 import '/services/backend/subsonic_backend.dart';
+import '/services/backend/doudou_server_backend.dart';
 import '/services/backend/noop_backend.dart';
+import '/services/doudou_api/version_compatibility.dart';
 
 part 'settings_screen_controller_settingsscreencontrollerbase.dart';
 part 'settings_screen_controller_settingsdiagnostics.dart';

@@ -9,6 +9,7 @@ import 'package:doudou/ui/screens/Home/home_screen_controller.dart';
 import 'package:doudou/ui/screens/tv_now_playing_screen.dart';
 import 'package:doudou/ui/widgets/tv_focus_highlight.dart';
 import 'package:doudou/ui/widgets/window_controls.dart';
+import '/services/server_connectivity_service.dart';
 import '/services/tv_service.dart';
 import 'package:doudou/ui/shell_controller.dart';
 
@@ -39,10 +40,17 @@ class SideNavBar extends StatelessWidget {
           Expanded(
             child: Obx(
               () {
+                final connectivity =
+                    Get.isRegistered<ServerConnectivityService>()
+                        ? Get.find<ServerConnectivityService>()
+                        : null;
+                final reachable =
+                    connectivity?.serverReachable.value ?? true;
                 return _SidebarContent(
                   currentIndex: homeController.tabIndex.value,
                   minimized: minimized,
                   onMinimizeChanged: onMinimizeChanged,
+                  serverReachable: reachable,
                 );
               },
             ),
@@ -68,11 +76,17 @@ class _SidebarContent extends StatelessWidget {
     required this.currentIndex,
     required this.minimized,
     required this.onMinimizeChanged,
+    this.serverReachable = true,
   });
 
   final int currentIndex;
   final bool minimized;
   final ValueChanged<bool> onMinimizeChanged;
+  final bool serverReachable;
+
+  bool _tabEnabled(int index) =>
+      serverReachable ||
+      !ServerConnectivityService.isGreyedTab(index, useBottomNav: false);
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +133,7 @@ class _SidebarContent extends StatelessWidget {
                             activeIcon: Icons.home_rounded,
                             label: context.l10n.home,
                             selected: currentIndex == 0,
+                            enabled: _tabEnabled(0),
                             compact: minimized,
                             autofocus: Get.isRegistered<TvService>() &&
                                 Get.find<TvService>().isTV.value,
@@ -129,6 +144,7 @@ class _SidebarContent extends StatelessWidget {
                             activeIcon: Icons.search_rounded,
                             label: context.l10n.search,
                             selected: currentIndex == 1,
+                            enabled: _tabEnabled(1),
                             compact: minimized,
                             onTap: () => home.onSideBarTabSelected(1),
                           ),
@@ -137,6 +153,7 @@ class _SidebarContent extends StatelessWidget {
                             activeIcon: Icons.folder_rounded,
                             label: context.l10n.library,
                             selected: currentIndex == 2,
+                            enabled: _tabEnabled(2),
                             compact: minimized,
                             onTap: () => home.onSideBarTabSelected(2),
                           ),
@@ -155,6 +172,7 @@ class _SidebarContent extends StatelessWidget {
                             activeIcon: Icons.audiotrack,
                             label: context.l10n.songs,
                             selected: currentIndex == 3,
+                            enabled: _tabEnabled(3),
                             compact: minimized,
                             onTap: () => home.onSideBarTabSelected(3),
                           ),
@@ -163,6 +181,7 @@ class _SidebarContent extends StatelessWidget {
                             activeIcon: Icons.library_music,
                             label: context.l10n.playlists,
                             selected: currentIndex == 4,
+                            enabled: _tabEnabled(4),
                             compact: minimized,
                             onTap: () => home.onSideBarTabSelected(4),
                           ),
@@ -171,6 +190,7 @@ class _SidebarContent extends StatelessWidget {
                             activeIcon: Icons.album,
                             label: context.l10n.albums,
                             selected: currentIndex == 5,
+                            enabled: _tabEnabled(5),
                             compact: minimized,
                             onTap: () => home.onSideBarTabSelected(5),
                           ),
@@ -179,6 +199,7 @@ class _SidebarContent extends StatelessWidget {
                             activeIcon: Icons.person,
                             label: context.l10n.artists,
                             selected: currentIndex == 6,
+                            enabled: _tabEnabled(6),
                             compact: minimized,
                             onTap: () => home.onSideBarTabSelected(6),
                           ),
@@ -329,6 +350,7 @@ class _SidebarTile extends StatefulWidget {
     required this.compact,
     required this.onTap,
     this.autofocus = false,
+    this.enabled = true,
   });
 
   final IconData icon;
@@ -338,6 +360,7 @@ class _SidebarTile extends StatefulWidget {
   final bool compact;
   final VoidCallback onTap;
   final bool autofocus;
+  final bool enabled;
 
   @override
   State<_SidebarTile> createState() => _SidebarTileState();
@@ -349,26 +372,30 @@ class _SidebarTileState extends State<_SidebarTile> {
   @override
   Widget build(BuildContext context) {
     final c = context.doudouColors;
-    final iconColor = widget.selected
-        ? c.textPrimary
-        : (_hover ? c.textPrimary : c.textSecondary);
+    final iconColor = !widget.enabled
+        ? c.textSecondary.withValues(alpha: 0.35)
+        : widget.selected
+            ? c.textPrimary
+            : (_hover ? c.textPrimary : c.textSecondary);
     final bgColor = widget.selected
         ? c.surfaceSelected
-        : (_hover ? c.stateHover : Colors.transparent);
+        : (_hover && widget.enabled ? c.stateHover : Colors.transparent);
 
     return TvFocusHighlight(
       borderRadius: 8,
       autofocus: widget.autofocus,
       onSelect: () {
-        widget.onTap();
+        if (widget.enabled) widget.onTap();
       },
       debugLabel: widget.label,
       child: MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
-        cursor: SystemMouseCursors.click,
+        cursor: widget.enabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.forbidden,
         child: GestureDetector(
-          onTap: widget.onTap,
+          onTap: widget.enabled ? widget.onTap : null,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),
             margin: const EdgeInsets.only(bottom: 2),

@@ -22,6 +22,27 @@ void main() {
       expect(item.artist, 'Artist A, Artist B');
     });
 
+    test('passes through real MediaItem instances unchanged', () {
+      const source = MediaItem(
+        id: 'yt-video-1',
+        title: 'Album Track',
+        artist: 'Some Artist',
+        duration: Duration(seconds: 214),
+      );
+
+      final tracks = [source];
+      final converted = tracks
+          .map<MediaItem?>((item) => MediaItemBuilder.fromJson(item))
+          .whereType<MediaItem>()
+          .toList();
+
+      expect(converted, hasLength(1));
+      expect(converted.single.id, 'yt-video-1');
+      expect(converted.single.title, 'Album Track');
+      expect(converted.single.artist, 'Some Artist');
+      expect(converted.single.duration, const Duration(seconds: 214));
+    });
+
     test('handles empty/invalid json without throwing', () {
       final item = MediaItemBuilder.fromJson(null);
       expect(item.id, '');
@@ -58,7 +79,11 @@ void main() {
       final item = MediaItemBuilder.fromJson({
         'title': 'T',
         'videoId': 'v',
-        'artists': ['string', 42, {'name': 'OK'}],
+        'artists': [
+          'string',
+          42,
+          {'name': 'OK'}
+        ],
       });
 
       expect(item.artist, 'OK');
@@ -259,6 +284,8 @@ void main() {
           'year': '2024',
           'backendType': 'subsonic',
           'serverId': 2,
+          'doudouMediaId': 'media-1',
+          'doudouBackendId': 'backend-1',
         },
       );
 
@@ -272,7 +299,25 @@ void main() {
       expect(json['year'], '2024');
       expect(json['backendType'], 'subsonic');
       expect(json['serverId'], 2);
-      expect((json['thumbnails'] as List).first['url'], 'https://example.com/t.jpg');
+      expect(json['doudouMediaId'], 'media-1');
+      expect(json['doudouBackendId'], 'backend-1');
+      expect((json['thumbnails'] as List).first['url'],
+          'https://example.com/t.jpg');
+    });
+
+    test('preserves doudou media identity through a serialized round trip', () {
+      final json = {
+        'title': 'Song',
+        'videoId': 'upstream-song',
+        'doudouMediaId': 'media-1',
+        'doudouBackendId': 'backend-1',
+      };
+
+      final item = MediaItemBuilder.fromJson(json);
+      final serialized = MediaItemBuilder.toJson(item);
+
+      expect(serialized['doudouMediaId'], 'media-1');
+      expect(serialized['doudouBackendId'], 'backend-1');
     });
   });
 }

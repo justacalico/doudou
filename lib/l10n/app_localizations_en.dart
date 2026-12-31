@@ -467,6 +467,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancel => 'Cancel';
 
   @override
+  String get confirm => 'Confirm';
+
+  @override
   String get create => 'Create';
 
   @override
@@ -1089,6 +1092,43 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanning => 'Scanning...';
 
   @override
+  String get scanNetwork => 'Scan network';
+
+  @override
+  String get manageSessions => 'Manage sessions';
+
+  @override
+  String get updateServer => 'Update server';
+
+  @override
+  String get rollbackServer => 'Roll back server';
+
+  @override
+  String get serverUpdateStarted => 'Server update started';
+
+  @override
+  String get serverRollbackStarted => 'Server rollback started';
+
+  @override
+  String get revoke => 'Revoke';
+
+  @override
+  String get downloadStorage => 'Download storage';
+
+  @override
+  String get downloadsArePerDevice =>
+      'Downloads are per-device. Server records are informational only.';
+
+  @override
+  String get cleanUp => 'Clean up';
+
+  @override
+  String get reconcile => 'Reconcile';
+
+  @override
+  String get noServersFound => 'No servers found';
+
+  @override
   String get downFilesFound => 'downloaded files found';
 
   @override
@@ -1373,6 +1413,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get username => 'Username';
 
   @override
+  String get passwordChangeRequiredTitle => 'Create a new server password';
+
+  @override
+  String get passwordChangeRequiredMessage =>
+      'The first sign-in password is temporary. Create a new password before using this server.';
+
+  @override
+  String get newPassword => 'New password';
+
+  @override
+  String get confirmPassword => 'Confirm password';
+
+  @override
+  String get passwordsDoNotMatch => 'Passwords do not match';
+
+  @override
+  String get passwordTooShort => 'Passwords must be at least 10 characters';
+
+  @override
+  String get changePassword => 'Change password';
+
+  @override
   String get password => 'Password';
 
   @override
@@ -1559,9 +1621,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Automatically start radio mode when playing a single song from YouTube Music';
 
   @override
-  String get resyncLibraryNow => 'Resync Library Now';
-
-  @override
   String get playbackDiagnosticsRelease => 'Playback diagnostics (release)';
 
   @override
@@ -1620,12 +1679,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get done => 'Done';
-
-  @override
-  String get syncing => 'Syncing...';
-
-  @override
-  String get sync => 'Sync';
 
   @override
   String get accounts => 'ACCOUNTS';
@@ -1739,6 +1792,87 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noPlaylistsInLibrary => 'No playlists in your library';
+
+  @override
+  String get doudouServer => 'Doudou server';
+
+  @override
+  String get serverVersionMismatch => 'Server version mismatch';
+
+  @override
+  String get serverVersionClientNewer =>
+      'This client is newer than the server. Update the server when possible.';
+
+  @override
+  String get serverVersionServerNewer =>
+      'The server is newer than this client. Update the app when possible.';
+
+  @override
+  String get serverVersionIncompatible =>
+      'This client and server are not compatible. Update before continuing.';
+
+  @override
+  String get serverUpdateAvailable => 'A server update is available';
+
+  @override
+  String get serverPlainHttpWarning =>
+      'This server advertises plain HTTP. Use TLS or a trusted private network.';
+
+  @override
+  String get invalidCredentials => 'Incorrect username or password';
+
+  @override
+  String get credentialsRequired => 'Username and password are required';
+
+  @override
+  String get server => 'Server';
+
+  @override
+  String get settingsServerDes => 'Manage server accounts and imports';
+
+  @override
+  String get manageAccounts => 'Manage accounts';
+
+  @override
+  String get importHmbBackup => 'Import backup (.hmb)';
+
+  @override
+  String get importingHmbBackup => 'Importing backup...';
+
+  @override
+  String get role => 'Role';
+
+  @override
+  String get admin => 'Admin';
+
+  @override
+  String get userRole => 'User';
+
+  @override
+  String get createAccount => 'Create account';
+
+  @override
+  String get newPasswordOptional => 'New password (optional)';
+
+  @override
+  String get deleteAccountConfirm =>
+      'Delete this account? This cannot be undone.';
+
+  @override
+  String hmbImportResult(
+      int imported, int skipped, int duplicates, int failed) {
+    return 'Imported $imported, skipped $skipped, duplicates $duplicates, failed $failed';
+  }
+
+  @override
+  String get edit => 'Edit';
+
+  @override
+  String get importHmb => 'Import';
+
+  @override
+  String get importAccountPrompt =>
+      'Choose which account this backup imports into';
 }
 
 /// The translations for English, as used in Australia (`en_AU`).
@@ -2202,6 +2336,9 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
 
   @override
   String get cancel => 'Cancel';
+
+  @override
+  String get confirm => 'Confirm';
 
   @override
   String get create => 'Create';
@@ -2826,6 +2963,43 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
   String get scanning => 'Scanning...';
 
   @override
+  String get scanNetwork => 'Scan network';
+
+  @override
+  String get manageSessions => 'Manage sessions';
+
+  @override
+  String get updateServer => 'Update server';
+
+  @override
+  String get rollbackServer => 'Roll back server';
+
+  @override
+  String get serverUpdateStarted => 'Server update started';
+
+  @override
+  String get serverRollbackStarted => 'Server rollback started';
+
+  @override
+  String get revoke => 'Revoke';
+
+  @override
+  String get downloadStorage => 'Download storage';
+
+  @override
+  String get downloadsArePerDevice =>
+      'Downloads are per-device. Server records are informational only.';
+
+  @override
+  String get cleanUp => 'Clean up';
+
+  @override
+  String get reconcile => 'Reconcile';
+
+  @override
+  String get noServersFound => 'No servers found';
+
+  @override
   String get downFilesFound => 'downloaded files found';
 
   @override
@@ -3110,6 +3284,28 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
   String get username => 'Username';
 
   @override
+  String get passwordChangeRequiredTitle => 'Create a new server password';
+
+  @override
+  String get passwordChangeRequiredMessage =>
+      'The first sign-in password is temporary. Create a new password before using this server.';
+
+  @override
+  String get newPassword => 'New password';
+
+  @override
+  String get confirmPassword => 'Confirm password';
+
+  @override
+  String get passwordsDoNotMatch => 'Passwords do not match';
+
+  @override
+  String get passwordTooShort => 'Passwords must be at least 10 characters';
+
+  @override
+  String get changePassword => 'Change password';
+
+  @override
   String get password => 'Password';
 
   @override
@@ -3296,9 +3492,6 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
       'Automatically start radio mode when playing a single song from YouTube Music';
 
   @override
-  String get resyncLibraryNow => 'Resync Library Now';
-
-  @override
   String get playbackDiagnosticsRelease => 'Playback diagnostics (release)';
 
   @override
@@ -3357,12 +3550,6 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
 
   @override
   String get done => 'Done';
-
-  @override
-  String get syncing => 'Syncing...';
-
-  @override
-  String get sync => 'Sync';
 
   @override
   String get accounts => 'ACCOUNTS';
@@ -3476,4 +3663,85 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
 
   @override
   String get noPlaylistsInLibrary => 'No playlists in your library';
+
+  @override
+  String get doudouServer => 'Doudou server';
+
+  @override
+  String get serverVersionMismatch => 'Server version mismatch';
+
+  @override
+  String get serverVersionClientNewer =>
+      'This client is newer than the server. Update the server when possible.';
+
+  @override
+  String get serverVersionServerNewer =>
+      'The server is newer than this client. Update the app when possible.';
+
+  @override
+  String get serverVersionIncompatible =>
+      'This client and server are not compatible. Update before continuing.';
+
+  @override
+  String get serverUpdateAvailable => 'A server update is available';
+
+  @override
+  String get serverPlainHttpWarning =>
+      'This server advertises plain HTTP. Use TLS or a trusted private network.';
+
+  @override
+  String get invalidCredentials => 'Incorrect username or password';
+
+  @override
+  String get credentialsRequired => 'Username and password are required';
+
+  @override
+  String get server => 'Server';
+
+  @override
+  String get settingsServerDes => 'Manage server accounts and imports';
+
+  @override
+  String get manageAccounts => 'Manage accounts';
+
+  @override
+  String get importHmbBackup => 'Import backup (.hmb)';
+
+  @override
+  String get importingHmbBackup => 'Importing backup...';
+
+  @override
+  String get role => 'Role';
+
+  @override
+  String get admin => 'Admin';
+
+  @override
+  String get userRole => 'User';
+
+  @override
+  String get createAccount => 'Create account';
+
+  @override
+  String get newPasswordOptional => 'New password (optional)';
+
+  @override
+  String get deleteAccountConfirm =>
+      'Delete this account? This cannot be undone.';
+
+  @override
+  String hmbImportResult(
+      int imported, int skipped, int duplicates, int failed) {
+    return 'Imported $imported, skipped $skipped, duplicates $duplicates, failed $failed';
+  }
+
+  @override
+  String get edit => 'Edit';
+
+  @override
+  String get importHmb => 'Import';
+
+  @override
+  String get importAccountPrompt =>
+      'Choose which account this backup imports into';
 }

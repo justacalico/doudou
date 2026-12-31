@@ -1,4 +1,3 @@
-import '/services/server_sync_service.dart';
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
@@ -751,8 +750,18 @@ class HomeScreenController extends GetxController {
   }
 
   Future<List<MediaItem>> _loadRecentlyPlayed() async {
+    final settings = Get.find<SettingsScreenController>();
+    if (settings.activeServer?.type != ServerType.youtubeMusic) {
+      try {
+        final tracks = await settings.currentBackend.getHistorySongs();
+        return _safeMediaItemsFromIterable(tracks);
+      } catch (e, st) {
+        printWarning(
+            '[RECOVERABLE][opId=home.loadRecentlyPlayed.remote] Failed to load server playback history: $e\n$st');
+        return const [];
+      }
+    }
     try {
-      await pullLibraryBoxes({recentlyPlayedBoxName(currentServerId())});
       final box = await Hive.openBox(recentlyPlayedBoxName(currentServerId()));
       final values = box.values.toList();
       return _safeMediaItemsFromIterable(values).reversed.toList();
