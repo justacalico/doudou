@@ -26,12 +26,24 @@ if [ -z "$RELEASE_COMMIT" ]; then
 fi
 
 rm -rf release-assets SHA256SUMS.txt release-changelog.md release-notes.md
-mkdir -p release-assets
-sh "$_CI_DIR/retry.sh" 5 gh release download "$RELEASE_TAG" -R "$GITHUB_REPO" --dir release-assets --clobber
-if ! find release-assets -mindepth 1 -maxdepth 1 -type f | grep -q .; then
-  echo "GitHub release $RELEASE_TAG has no assets" >&2
-  exit 1
-fi
+
+download_assets() {
+  rm -rf release-assets || return 1
+  mkdir -p release-assets || return 1
+  gh release download "$RELEASE_TAG" -R "$GITHUB_REPO" --dir release-assets --clobber || return 1
+  find release-assets -mindepth 1 -maxdepth 1 -type f | grep -q .
+}
+
+attempt=1
+while ! download_assets; do
+  if [ "$attempt" -ge 8 ]; then
+    echo "GitHub release $RELEASE_TAG has no downloadable assets" >&2
+    exit 1
+  fi
+  echo "GitHub release $RELEASE_TAG assets are not visible yet (attempt $attempt/8)"
+  attempt=$((attempt + 1))
+  sleep 15
+done
 
 if [ -n "$GITHUB_RUN_ID" ]; then
   gh run view "$GITHUB_RUN_ID" -R "$GITHUB_REPO" --log > github-logs.txt 2>/dev/null || true
