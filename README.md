@@ -66,7 +66,7 @@ Same app, same backend. The layout adapts to screen size.
 
 ## Doudou server
 
-Doudou server is the Rust backend for shared accounts and library state. It owns users, roles, backend definitions, favorites, playlists, history, playback progress, per-device queues, and download records. PostgreSQL stores the data. The Flutter app stays responsible for playback and downloaded files.
+Doudou server is the Rust backend for shared accounts and library state. It owns users, roles, backend definitions, favorites, playlists, history, playback progress, per-device queues, and download records. SQLite stores the data by default; PostgreSQL is supported for larger deployments. The Flutter app stays responsible for playback and downloaded files.
 
 Subsonic/OpenSubsonic, Jellyfin, Plex, and YouTube Music backend definitions are supported. For Subsonic, Jellyfin, and Plex the server brokers media and artwork requests so backend credentials are not sent to clients. YouTube Music playback extraction remains client-side.
 
@@ -87,13 +87,18 @@ export DOUDOU_PUBLIC_URL='https://music.example.com'
 
 ### Native binary
 
-Build or download the `doudou-server` binary, provide a PostgreSQL connection string, then run it:
+Build or download the `doudou-server` binary, then run it:
 
 ```bash
-export DATABASE_URL='postgres://doudou:change-me@127.0.0.1:5432/doudou'
 export DOUDOU_HOST='0.0.0.0'
 export DOUDOU_PORT='8461'
 doudou-server
+```
+
+Without a database setting the server uses a SQLite file named `doudou-server.db` in the working directory. For PostgreSQL, provide a connection string instead:
+
+```bash
+export DATABASE_URL='postgres://doudou:change-me@127.0.0.1:5432/doudou'
 ```
 
 Database migrations run at startup.
@@ -102,7 +107,7 @@ Database migrations run at startup.
 
 | Variable | Description |
 | --- | --- |
-| `DATABASE_URL` | PostgreSQL connection string |
+| `DATABASE_URL` | Database connection string: `sqlite:path` (default `sqlite:doudou-server.db`) or a PostgreSQL URL |
 | `DOUDOU_HOST` | Address to bind, default `0.0.0.0` |
 | `DOUDOU_PORT` | Port to listen on, default `8461` |
 | `DOUDOU_PUBLIC_URL` | Public client-facing URL used for exposure warnings |
@@ -116,7 +121,7 @@ Database migrations run at startup.
 
 Update, restart, and rollback helpers are not configured by default. The server never requires access to the Docker socket. Packaging or service management for a deployment can provide narrowly scoped helpers and expose them through those variables. The server does not download replacement artifacts itself, so an update helper must verify a signature or pinned hash before installing anything.
 
-When a migration backup command is configured, the server runs it before applying pending or inconsistent migrations and refuses to migrate if the backup fails. PostgreSQL migrations run in transactions, so a failed migration does not partially apply its own statements. The deployment rollback helper should restore the pre-migration backup together with the previous server binary or image.
+When a migration backup command is configured, the server runs it before applying pending or inconsistent migrations and refuses to migrate if the backup fails. Migrations run in transactions, so a failed migration does not partially apply its own statements. The deployment rollback helper should restore the pre-migration backup together with the previous server binary or image.
 
 ### First run and client access
 

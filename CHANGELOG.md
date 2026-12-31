@@ -15,6 +15,7 @@ previously per-version files that lived under `changelog/`.
 - Added a Rust and PostgreSQL Doudou server with account management, upstream media backends, private libraries, playback state sync, media proxying, backups, imports and Docker deployment.
 - Added Doudou server support to the client, including first-run setup, secure session storage, catalog browsing, private library state, downloads and server compatibility warnings.
 - Completed the Doudou server client rollout with LAN discovery, server-side event invalidation, offline cached library and playlist browsing, session management, safe update and rollback actions, download reconciliation, upstream playlist mutation support, and a transitional client-direct YouTube Music catalog.
+- The Doudou server now uses SQLite by default and no longer requires PostgreSQL for simple setups. A single shared SQL source is translated per dialect at query time and both backends run the same integration test suite, so the two cannot drift apart. Set `DATABASE_URL` to a PostgreSQL connection string for larger deployments.
 - First server startup now creates the owner account from the server system's username. The initial password is `password`, and the client requires a replacement password before the server can be used.
 - Removed the legacy Dart sync server and native headless runner mode. Hive remains only for settings, downloads and offline caches, while synchronized favorites, playlists, history, progress and queue state belong to the server.
 
