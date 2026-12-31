@@ -18,6 +18,36 @@ import 'doudou_youtube_catalog.dart';
 import 'youtube_music_backend.dart';
 import 'music_backend.dart';
 
+Future<LoginResult> doudouLoginOrSetup(
+  DoudouApiClient client, {
+  required String username,
+  required String password,
+}) async {
+  try {
+    return await client.login(
+      username: username,
+      password: password,
+      deviceName: 'Doudou client',
+    );
+  } on DoudouApiException catch (e) {
+    if (e.statusCode != 401 || !await client.setupRequired()) rethrow;
+    return client.setup(username: username, password: password);
+  }
+}
+
+Future<void> verifyDoudouServerCredentials({
+  required String baseUrl,
+  required String username,
+  required String password,
+  DoudouApiClient? client,
+}) async {
+  await doudouLoginOrSetup(
+    client ?? DoudouApiClient(baseUrl: baseUrl),
+    username: username,
+    password: password,
+  );
+}
+
 class DoudouServerBackend extends MusicBackend {
   DoudouServerBackend(
     this.server, {
@@ -71,17 +101,11 @@ class DoudouServerBackend extends MusicBackend {
       throw DoudouApiException(
           message: 'Doudou server username and password are required');
     }
-    LoginResult result;
-    try {
-      result = await client.login(
-        username: username,
-        password: password,
-        deviceName: 'Doudou client',
-      );
-    } on DoudouApiException catch (e) {
-      if (e.statusCode != 401 || !await client.setupRequired()) rethrow;
-      result = await client.setup(username: username, password: password);
-    }
+    LoginResult result = await doudouLoginOrSetup(
+      client,
+      username: username,
+      password: password,
+    );
     if (result.user.passwordChangeRequired) {
       if (!Get.isRegistered<DoudouAuthFlowService>()) {
         throw DoudouApiException(

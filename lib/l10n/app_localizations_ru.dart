@@ -1837,4 +1837,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get serverPlainHttpWarning =>
       'Сервер использует обычный HTTP. Используйте TLS или доверенную частную сеть.';
+
+  @override
+  String get invalidCredentials => 'Неверное имя пользователя или пароль';
+
+  @override
+  String get credentialsRequired => 'Требуются имя пользователя и пароль';
 }

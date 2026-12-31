@@ -186,7 +186,17 @@ DoudouServerBackend _makeBackend(_FakeAdapter adapter, DoudouTokenStore store) {
   );
 }
 
+DoudouApiClient _verifyClient(_FakeAdapter adapter) => DoudouApiClient(
+      baseUrl: 'https://doudou.example',
+      dio: Dio()..httpClientAdapter = adapter,
+    );
+
+ResponseBody _unauthorized() => jsonBody({
+      'error': {'code': 'unauthorized', 'message': 'Authentication is required'}
+    }, 401);
+
 void main() {
+
   late Directory hiveDir;
 
   setUpAll(() {
@@ -621,4 +631,78 @@ void main() {
     final delete = adapter.requests.lastWhere((e) => e.method == 'DELETE');
     expect(delete.uri.path, '/api/v1/playlists/playlist-1/items/$mediaId');
   });
+
+  group('verifyDoudouServerCredentials', () {
+    test('passes when the server accepts the credentials', () async {
+      final adapter = _FakeAdapter();
+      await verifyDoudouServerCredentials(
+        baseUrl: 'https://doudou.example',
+        username: 'alice',
+        password: 'correct horse',
+        client: _verifyClient(adapter),
+      );
+      final login = adapter.requests
+          .firstWhere((e) => e.uri.path == '/api/v1/auth/login');
+      expect(login.body['username'], 'alice');
+      expect(login.body['password'], 'correct horse');
+    });
+
+    test('throws when a set up server rejects the credentials', () async {
+      final adapter = _FakeAdapter((request) {
+        if (request.uri.path == '/api/v1/auth/login') return _unauthorized();
+        if (request.uri.path == '/api/v1/setup/status') {
+          return jsonBody({'required': false});
+        }
+        return ResponseBody.fromString('', 204);
+      });
+      expect(
+        () => verifyDoudouServerCredentials(
+          baseUrl: 'https://doudou.example',
+          username: 'alice',
+          password: 'wrong',
+          client: _verifyClient(adapter),
+        ),
+        throwsA(isA<DoudouApiException>()
+            .having((e) => e.statusCode, 'statusCode', 401)),
+      );
+      expect(
+        adapter.requests.where((e) => e.uri.path == '/api/v1/setup'),
+        isEmpty,
+      );
+    });
+
+    test('falls back to first run setup when the server has no owner',
+        () async {
+      final adapter = _FakeAdapter((request) {
+        if (request.uri.path == '/api/v1/auth/login') return _unauthorized();
+        if (request.uri.path == '/api/v1/setup/status') {
+          return jsonBody({'required': true});
+        }
+        if (request.uri.path == '/api/v1/setup') {
+          return jsonBody({
+            'token': 'session-token',
+            'expires_at': '2030-01-01T00:00:00Z',
+            'user': {
+              'id': 'user-1',
+              'username': 'alice',
+              'role': 'admin',
+              'disabled_at': null,
+            },
+          });
+        }
+        return ResponseBody.fromString('', 204);
+      });
+      await verifyDoudouServerCredentials(
+        baseUrl: 'https://doudou.example',
+        username: 'alice',
+        password: 'new password',
+        client: _verifyClient(adapter),
+      );
+      final setup = adapter.requests
+          .firstWhere((e) => e.uri.path == '/api/v1/setup');
+      expect(setup.body['username'], 'alice');
+      expect(setup.body['password'], 'new password');
+    });
+  });
 }
+

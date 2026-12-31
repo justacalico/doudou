@@ -1826,6 +1826,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get serverPlainHttpWarning =>
       'This server advertises plain HTTP. Use TLS or a trusted private network.';
+
+  @override
+  String get invalidCredentials => 'Incorrect username or password';
+
+  @override
+  String get credentialsRequired => 'Username and password are required';
 }
 
 /// The translations for English, as used in Australia (`en_AU`).
@@ -3650,4 +3656,10 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
   @override
   String get serverPlainHttpWarning =>
       'This server advertises plain HTTP. Use TLS or a trusted private network.';
+
+  @override
+  String get invalidCredentials => 'Incorrect username or password';
+
+  @override
+  String get credentialsRequired => 'Username and password are required';
 }
