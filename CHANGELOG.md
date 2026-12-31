@@ -6,6 +6,7 @@ previously per-version files that lived under `changelog/`.
 - - -
 ## v24.1.0 - 2026-12-29
 #### Fixes
+- Album and playlist pages on Doudou servers no longer show blank tracks: YouTube Music track objects were being re-parsed as raw maps, which emptied every field.
 - Importing large backups (.hmb) no longer fails: the upload size limit was raised and the server now only parses the library boxes it needs and writes them in batches, so a full import takes seconds instead of timing out.
 - Adding a Doudou server now defaults to plain HTTP instead of HTTPS, matching what the server speaks. Previously a fresh manual entry silently used HTTPS and every request then failed with a TLS handshake error. LAN discovery already used HTTP.
 - The Add server picker now lists Doudou server first instead of last.

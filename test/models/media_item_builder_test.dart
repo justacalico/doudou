@@ -22,6 +22,27 @@ void main() {
       expect(item.artist, 'Artist A, Artist B');
     });
 
+    test('passes through real MediaItem instances unchanged', () {
+      const source = MediaItem(
+        id: 'yt-video-1',
+        title: 'Album Track',
+        artist: 'Some Artist',
+        duration: Duration(seconds: 214),
+      );
+
+      final tracks = [source];
+      final converted = tracks
+          .map<MediaItem?>((item) => MediaItemBuilder.fromJson(item))
+          .whereType<MediaItem>()
+          .toList();
+
+      expect(converted, hasLength(1));
+      expect(converted.single.id, 'yt-video-1');
+      expect(converted.single.title, 'Album Track');
+      expect(converted.single.artist, 'Some Artist');
+      expect(converted.single.duration, const Duration(seconds: 214));
+    });
+
     test('handles empty/invalid json without throwing', () {
       final item = MediaItemBuilder.fromJson(null);
       expect(item.id, '');

@@ -9,6 +9,7 @@ import '../utils/url_sanitizer.dart';
 
 class MediaItemBuilder {
   static MediaItem fromJson(dynamic json, {String? url}) {
+    if (json is MediaItem) return json;
     final map = json is Map ? json : const <String, dynamic>{};
     final artistName = _parseArtistNames(map['artists']);
 
