@@ -2,6 +2,7 @@ pub mod adapters;
 pub mod audit;
 pub mod auth;
 pub mod backend_store;
+pub mod bulk_import;
 pub mod config;
 pub mod db;
 pub mod discovery;

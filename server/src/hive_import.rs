@@ -202,6 +202,13 @@ pub fn parse_hive_box(name: &str, bytes: &[u8]) -> Result<HiveBox, HiveImportErr
 }
 
 pub fn parse_hmb(bytes: &[u8]) -> Result<Vec<HiveBox>, HiveImportError> {
+    parse_hmb_where(bytes, |_| true)
+}
+
+pub fn parse_hmb_where(
+    bytes: &[u8],
+    include: impl Fn(&str) -> bool,
+) -> Result<Vec<HiveBox>, HiveImportError> {
     let cursor = std::io::Cursor::new(bytes);
     let mut archive = zip::ZipArchive::new(cursor).map_err(|_| HiveImportError::Zip)?;
     let mut boxes = Vec::new();
@@ -217,6 +224,9 @@ pub fn parse_hmb(bytes: &[u8]) -> Result<Vec<HiveBox>, HiveImportError> {
             .unwrap_or(file.name())
             .trim_end_matches(".hive")
             .to_string();
+        if !include(&name) {
+            continue;
+        }
         let mut data = Vec::new();
         file.read_to_end(&mut data)
             .map_err(|_| HiveImportError::Zip)?;

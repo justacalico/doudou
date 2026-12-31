@@ -134,7 +134,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/admin/restart", post(admin::restart))
         .route("/api/v1/admin/rollback", post(admin::run_rollback))
         .route("/api/v1/admin/backup", get(admin::backup))
-        .route("/api/v1/admin/import/hmb", post(admin::import_hmb))
+        .route(
+            "/api/v1/admin/import/hmb",
+            post(admin::import_hmb).layer(axum::extract::DefaultBodyLimit::max(512 * 1024 * 1024)),
+        )
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

@@ -977,6 +977,21 @@ async fn semantic_api_enforces_roles_and_owns_library_state() {
         .unwrap();
     assert_eq!(invalid_import.status(), StatusCode::BAD_REQUEST);
 
+    let oversized = vec![0u8; 3 * 1024 * 1024];
+    let large_import = http
+        .post(format!("{}/api/v1/admin/import/hmb", server.base))
+        .bearer_auth(admin_token)
+        .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+        .body(oversized)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        large_import.status(),
+        StatusCode::BAD_REQUEST,
+        "large backup bodies must reach the parser instead of hitting the body limit"
+    );
+
     let target_user = http
         .post(format!("{}/api/v1/admin/users", server.base))
         .bearer_auth(admin_token)

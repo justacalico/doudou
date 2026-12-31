@@ -309,7 +309,21 @@ pub async fn import_hmb(
     if !target_exists {
         return Err(ApiError::not_found("User not found"));
     }
-    let boxes = parse_hmb(&body).map_err(|err| ApiError::bad_request(err.to_string()))?;
+    let mut boxes = crate::hive_import::parse_hmb_where(&body, |name| {
+        box_matches(name, "libfav") || box_matches(name, "librp") || box_matches(name, "libraryplaylists")
+    })
+    .map_err(|err| ApiError::bad_request(err.to_string()))?;
+    let item_box_names: std::collections::HashSet<String> = playlist_boxes(&boxes)
+        .iter()
+        .map(|(_, id, _)| id.to_ascii_lowercase())
+        .collect();
+    if !item_box_names.is_empty() {
+        let mut item_boxes = crate::hive_import::parse_hmb_where(&body, |name| {
+            item_box_names.contains(&name.to_ascii_lowercase())
+        })
+        .map_err(|err| ApiError::bad_request(err.to_string()))?;
+        boxes.append(&mut item_boxes);
+    }
     let mut report = ImportReport {
         imported: 0,
         skipped: 0,
@@ -319,21 +333,28 @@ pub async fn import_hmb(
     };
     let mut seen_songs = std::collections::HashSet::new();
 
+    let mut bundle = crate::bulk_import::ImportBundle {
+        favorites: Vec::new(),
+        history: Vec::new(),
+        playlists: Vec::new(),
+    };
+    let mut backend_cache: std::collections::HashMap<String, Option<uuid::Uuid>> =
+        std::collections::HashMap::new();
     for hive_box in &boxes {
         if box_matches(&hive_box.name, "libfav") {
             for value in hive_box.values.values() {
-                let backend_id = match import_backend(
-                    &state,
-                    query.backend_id,
-                    legacy_backend_type(value),
-                )
-                .await
-                {
-                    Ok(id) => id,
-                    Err(_) => {
-                        report.failed += 1;
-                        continue;
-                    }
+                let backend_key = legacy_backend_type(value).unwrap_or("").to_string();
+                if !backend_cache.contains_key(&backend_key) {
+                    backend_cache.insert(
+                        backend_key.clone(),
+                        import_backend(&state, query.backend_id, legacy_backend_type(value))
+                            .await
+                            .ok(),
+                    );
+                }
+                let Some(backend_id) = backend_cache[&backend_key] else {
+                    report.failed += 1;
+                    continue;
                 };
                 let Some(song) = legacy_song(value, backend_id) else {
                     report.skipped += 1;
@@ -343,10 +364,7 @@ pub async fn import_hmb(
                     report.duplicates += 1;
                     continue;
                 }
-                match library_store::add_favorite(&state, target_user, song).await {
-                    Ok(_) => report.imported += 1,
-                    Err(_) => report.failed += 1,
-                }
+                bundle.favorites.push(song);
             }
         }
     }
@@ -354,96 +372,66 @@ pub async fn import_hmb(
     for hive_box in &boxes {
         if box_matches(&hive_box.name, "librp") {
             for value in hive_box.values.values() {
-                let backend_id = match import_backend(
-                    &state,
-                    query.backend_id,
-                    legacy_backend_type(value),
-                )
-                .await
-                {
-                    Ok(id) => id,
-                    Err(_) => {
-                        report.failed += 1;
-                        continue;
-                    }
+                let backend_key = legacy_backend_type(value).unwrap_or("").to_string();
+                if !backend_cache.contains_key(&backend_key) {
+                    backend_cache.insert(
+                        backend_key.clone(),
+                        import_backend(&state, query.backend_id, legacy_backend_type(value))
+                            .await
+                            .ok(),
+                    );
+                }
+                let Some(backend_id) = backend_cache[&backend_key] else {
+                    report.failed += 1;
+                    continue;
                 };
                 let Some(song) = legacy_song(value, backend_id) else {
                     report.skipped += 1;
                     continue;
                 };
-                match library_store::add_history(
-                    &state,
-                    target_user,
-                    crate::models::HistoryInput {
-                        media: song,
-                        played_at: None,
-                        position_ms: None,
-                        device_id: Some("legacy-import".into()),
-                    },
-                )
-                .await
-                {
-                    Ok(_) => report.imported += 1,
-                    Err(_) => report.failed += 1,
-                }
+                bundle.history.push(song);
             }
         }
     }
 
     let playlist_defs = playlist_boxes(&boxes);
     for (_, playlist_id, title) in playlist_defs {
-        let playlist = match library_store::create_playlist(
-            &state,
-            target_user,
-            &title,
-            Some("Imported from a legacy Doudou backup"),
-        )
-        .await
-        {
-            Ok(playlist) => playlist,
-            Err(_) => {
-                report.failed += 1;
-                continue;
-            }
-        };
         let wanted = playlist_id.to_ascii_lowercase();
+        let mut items = Vec::new();
         for item_box in &boxes {
             if item_box.name.to_ascii_lowercase() != wanted {
                 continue;
             }
             for value in item_box.values.values() {
-                let backend_id = match import_backend(
-                    &state,
-                    query.backend_id,
-                    legacy_backend_type(value),
-                )
-                .await
-                {
-                    Ok(id) => id,
-                    Err(_) => {
-                        report.failed += 1;
-                        continue;
-                    }
+                let backend_key = legacy_backend_type(value).unwrap_or("").to_string();
+                if !backend_cache.contains_key(&backend_key) {
+                    backend_cache.insert(
+                        backend_key.clone(),
+                        import_backend(&state, query.backend_id, legacy_backend_type(value))
+                            .await
+                            .ok(),
+                    );
+                }
+                let Some(backend_id) = backend_cache[&backend_key] else {
+                    report.failed += 1;
+                    continue;
                 };
                 let Some(song) = legacy_song(value, backend_id) else {
                     report.skipped += 1;
                     continue;
                 };
-                match library_store::add_playlist_item(
-                    &state,
-                    target_user,
-                    playlist.id,
-                    song,
-                    None,
-                )
-                .await
-                {
-                    Ok(_) => report.imported += 1,
-                    Err(_) => report.failed += 1,
-                }
+                items.push(song);
             }
         }
+        bundle.playlists.push(crate::bulk_import::PlaylistImport {
+            title: title.clone(),
+            items,
+        });
     }
+
+    let outcome = crate::bulk_import::write_import(&state, target_user, bundle).await?;
+    report.imported += outcome.imported;
+    report.failed += outcome.failed;
 
     report.messages.push("Cache and downloaded file metadata were not imported because they are rebuildable or device-owned".into());
     let report_json = serde_json::to_value(&report).unwrap_or_else(|_| serde_json::json!({}));
