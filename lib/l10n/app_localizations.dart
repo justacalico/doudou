@@ -3527,12 +3527,6 @@ abstract class AppLocalizations {
   /// **'Manage accounts'**
   String get manageAccounts;
 
-  /// No description provided for @serverAdminOnly.
-  ///
-  /// In en_AU, this message translates to:
-  /// **'You need an admin account on this server to manage it.'**
-  String get serverAdminOnly;
-
   /// No description provided for @importHmbBackup.
   ///
   /// In en_AU, this message translates to:
@@ -3592,6 +3586,18 @@ abstract class AppLocalizations {
   /// In en_AU, this message translates to:
   /// **'Edit'**
   String get edit;
+
+  /// No description provided for @importHmb.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Import'**
+  String get importHmb;
+
+  /// No description provided for @importAccountPrompt.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Choose which account this backup imports into'**
+  String get importAccountPrompt;
 }
 
 class _AppLocalizationsDelegate

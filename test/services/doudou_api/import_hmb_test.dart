@@ -9,6 +9,7 @@ void main() {
   late int port;
   List<int>? receivedBody;
   String? receivedPath;
+  String? receivedQuery;
 
   setUp(() async {
     receivedBody = null;
@@ -17,6 +18,7 @@ void main() {
     port = server.port;
     server.listen((request) async {
       receivedPath = request.uri.path;
+      receivedQuery = request.uri.query;
       receivedBody = await request.expand((chunk) => chunk).toList();
       request.response.headers.contentType = ContentType.json;
       request.response.write(jsonEncode({
@@ -41,12 +43,22 @@ void main() {
     final report = await client.importHmb([1, 2, 3, 4, 5]);
 
     expect(receivedPath, '/api/v1/admin/import/hmb');
+    expect(receivedQuery, isEmpty);
     expect(receivedBody, [1, 2, 3, 4, 5]);
     expect(report.imported, 12);
     expect(report.skipped, 3);
     expect(report.duplicates, 2);
     expect(report.failed, 1);
     expect(report.messages, ['box X missing']);
+  });
+
+  test('passes the target user id as a query parameter', () async {
+    final client = DoudouApiClient(baseUrl: 'http://127.0.0.1:$port');
+    client.token = 'tok';
+
+    await client.importHmb([1], userId: 'user-42');
+
+    expect(receivedQuery, 'user_id=user-42');
   });
 
   test('parses a report with missing fields as zeroed', () async {

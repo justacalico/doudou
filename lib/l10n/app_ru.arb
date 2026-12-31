@@ -1200,4 +1200,9 @@
   "@invalidCredentials": {},
   "credentialsRequired": "Требуются имя пользователя и пароль",
   "@credentialsRequired": {}
+,
+  "importHmb": "",
+  "@importHmb": {},
+  "importAccountPrompt": " ,       ",
+  "@importAccountPrompt": {}
 }

@@ -36,29 +36,24 @@ class _DoudouServerAdminSectionState extends State<DoudouServerAdminSection> {
             child: Center(child: CircularProgressIndicator()),
           );
         }
-        if (!user.isAdmin) {
-          return Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(context.l10n.serverAdminOnly),
-          );
-        }
         return Column(
           children: [
-            ListTile(
-              leading: const Icon(Icons.manage_accounts_outlined),
-              title: Text(context.l10n.manageAccounts),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => showDialog(
-                context: context,
-                builder: (_) =>
-                    DoudouAccountsDialog(backend: widget.backend),
+            if (user.isAdmin)
+              ListTile(
+                leading: const Icon(Icons.manage_accounts_outlined),
+                title: Text(context.l10n.manageAccounts),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showDialog(
+                  context: context,
+                  builder: (_) =>
+                      DoudouAccountsDialog(backend: widget.backend),
+                ),
               ),
-            ),
             ListTile(
               leading: const Icon(Icons.file_upload_outlined),
               title: Text(context.l10n.importHmbBackup),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => _importBackup(context),
+              onTap: () => _importBackup(context, isAdmin: user.isAdmin),
             ),
           ],
         );
@@ -66,7 +61,8 @@ class _DoudouServerAdminSectionState extends State<DoudouServerAdminSection> {
     );
   }
 
-  Future<void> _importBackup(BuildContext context) async {
+  Future<void> _importBackup(BuildContext context,
+      {required bool isAdmin}) async {
     final picked = await FilePicker.platform.pickFiles(
       dialogTitle: context.l10n.importHmbBackup,
       type: FileType.custom,
@@ -76,6 +72,15 @@ class _DoudouServerAdminSectionState extends State<DoudouServerAdminSection> {
     if (picked == null || picked.files.isEmpty || !context.mounted) return;
     final bytes = picked.files.first.bytes;
     if (bytes == null) return;
+
+    String? targetUserId;
+    if (isAdmin) {
+      targetUserId = await showDialog<String>(
+        context: context,
+        builder: (_) => DoudouImportAccountDialog(backend: widget.backend),
+      );
+      if (targetUserId == null || !context.mounted) return;
+    }
 
     final messenger = ScaffoldMessenger.of(context);
     final l10n = context.l10n;
@@ -93,7 +98,8 @@ class _DoudouServerAdminSectionState extends State<DoudouServerAdminSection> {
       ),
     );
     try {
-      final report = await widget.backend.importHmbBackup(bytes);
+      final report =
+          await widget.backend.importHmbBackup(bytes, userId: targetUserId);
       if (!context.mounted) return;
       Navigator.of(context).pop();
       showDialog(
@@ -365,6 +371,78 @@ class _AccountEditDialogState extends State<_AccountEditDialog> {
             role: _role,
           )),
           child: Text(creating ? context.l10n.create : context.l10n.save),
+        ),
+      ],
+    );
+  }
+}
+
+class DoudouImportAccountDialog extends StatefulWidget {
+  const DoudouImportAccountDialog({super.key, required this.backend});
+
+  final DoudouServerBackend backend;
+
+  @override
+  State<DoudouImportAccountDialog> createState() =>
+      _DoudouImportAccountDialogState();
+}
+
+class _DoudouImportAccountDialogState
+    extends State<DoudouImportAccountDialog> {
+  List<ApiUser>? _users;
+  String? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final users = await widget.backend.serverUsers();
+      if (!mounted) return;
+      setState(() {
+        _users = users;
+        _selected = users.isEmpty ? null : users.first.id;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final users = _users;
+    return AlertDialog(
+      title: Text(context.l10n.importAccountPrompt),
+      content: SizedBox(
+        width: 360,
+        child: users == null
+            ? const SizedBox(
+                height: 96,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            : DropdownButtonFormField<String>(
+                initialValue: _selected,
+                items: [
+                  for (final user in users)
+                    DropdownMenuItem(value: user.id, child: Text(user.username)),
+                ],
+                onChanged: (value) => setState(() => _selected = value),
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(context.l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: _selected == null
+              ? null
+              : () => Navigator.of(context).pop(_selected),
+          child: Text(context.l10n.importHmb),
         ),
       ],
     );

@@ -1845,10 +1845,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get manageAccounts => 'Manage accounts';
 
   @override
-  String get serverAdminOnly =>
-      'You need an admin account on this server to manage it.';
-
-  @override
   String get importHmbBackup => 'Import backup (.hmb)';
 
   @override
@@ -1881,4 +1877,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get edit => 'Edit';
+
+  @override
+  String get importHmb => '';
+
+  @override
+  String get importAccountPrompt => ' ,       ';
 }

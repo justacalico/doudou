@@ -335,10 +335,11 @@ class DoudouApiClient {
     await _request('DELETE', '/api/v1/admin/users/$id');
   }
 
-  Future<ApiImportReport> importHmb(List<int> bytes) async =>
+  Future<ApiImportReport> importHmb(List<int> bytes, {String? userId}) async =>
       ApiImportReport.fromJson(_object(await _request(
         'POST',
         '/api/v1/admin/import/hmb',
+        query: {'user_id': userId},
         data: Stream<List<int>>.value(bytes),
         contentType: "application/octet-stream",
       )));

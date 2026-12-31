@@ -99,6 +99,27 @@ fn client() -> reqwest::Client {
     reqwest::Client::new()
 }
 
+async fn insert_upstream_backend(database_url: &str, base_url: &str, actor: Uuid) -> Uuid {
+    let pool = connect(database_url).await.unwrap();
+    let config = Config::from_env().unwrap();
+    let state = AppState::new(pool, config);
+    let backend = doudou_server::backend_store::create_backend(
+        &state,
+        actor,
+        doudou_server::models::BackendInput {
+            name: "Home Subsonic".into(),
+            kind: doudou_server::models::BackendKind::Subsonic,
+            base_url: Some(base_url.into()),
+            username: Some("music".into()),
+            secret: Some("secret".into()),
+            enabled: Some(true),
+        },
+    )
+    .await
+    .unwrap();
+    backend.id
+}
+
 async fn upstream_stream(headers: axum::http::HeaderMap) -> axum::response::Response {
     let bytes = b"abcde";
     if headers
@@ -534,7 +555,7 @@ async fn semantic_api_enforces_roles_and_owns_library_state() {
         .unwrap();
     assert_eq!(restart.status(), StatusCode::ACCEPTED);
 
-    let backend_response = http
+    let subsonic_rejected = http
         .post(format!("{}/api/v1/backends", server.base))
         .bearer_auth(admin_token)
         .json(&json!({
@@ -548,10 +569,51 @@ async fn semantic_api_enforces_roles_and_owns_library_state() {
         .send()
         .await
         .unwrap();
-    assert_eq!(backend_response.status(), StatusCode::CREATED);
-    let backend: serde_json::Value = backend_response.json().await.unwrap();
-    assert!(backend.get("secret").is_none());
-    let backend_id = Uuid::parse_str(backend["id"].as_str().unwrap()).unwrap();
+    assert_eq!(subsonic_rejected.status(), StatusCode::BAD_REQUEST);
+
+    let ytm_backend = http
+        .post(format!("{}/api/v1/backends", server.base))
+        .bearer_auth(admin_token)
+        .json(&json!({
+            "name":"YouTube Music",
+            "kind":"youtube_music",
+            "enabled":true
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ytm_backend.status(), StatusCode::CREATED);
+    let ytm_backend: serde_json::Value = ytm_backend.json().await.unwrap();
+    assert!(ytm_backend.get("secret").is_none());
+
+    let subsonic_update = http
+        .put(format!(
+            "{}/api/v1/backends/{}",
+            server.base,
+            ytm_backend["id"].as_str().unwrap()
+        ))
+        .bearer_auth(admin_token)
+        .json(&json!({"name":"Sneaky","kind":"subsonic","enabled":true}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(subsonic_update.status(), StatusCode::BAD_REQUEST);
+
+    let admin_user_id = Uuid::parse_str(
+        http.get(format!("{}/api/v1/auth/me", server.base))
+            .bearer_auth(admin_token)
+            .send()
+            .await
+            .unwrap()
+            .json::<serde_json::Value>()
+            .await
+            .unwrap()["id"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    let backend_id =
+        insert_upstream_backend(&server_database.url, &upstream, admin_user_id).await;
 
     let listed: serde_json::Value = http
         .get(format!("{}/api/v1/backends", server.base))
@@ -562,8 +624,12 @@ async fn semantic_api_enforces_roles_and_owns_library_state() {
         .json()
         .await
         .unwrap();
-    assert_eq!(listed.as_array().unwrap().len(), 1);
-    assert!(listed[0].get("secret").is_none());
+    assert_eq!(listed.as_array().unwrap().len(), 2);
+    assert!(listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|backend| backend.get("secret").is_none()));
 
     let favorite = http
         .put(format!("{}/api/v1/favorites", server.base))
@@ -910,6 +976,97 @@ async fn semantic_api_enforces_roles_and_owns_library_state() {
         .await
         .unwrap();
     assert_eq!(invalid_import.status(), StatusCode::BAD_REQUEST);
+
+    let target_user = http
+        .post(format!("{}/api/v1/admin/users", server.base))
+        .bearer_auth(admin_token)
+        .json(&json!({"username":"importtarget","password":"correct horse","role":"user"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(target_user.status(), StatusCode::CREATED);
+    let target_user: serde_json::Value = target_user.json().await.unwrap();
+    let target_user_id = target_user["id"].as_str().unwrap();
+    let target_login = http
+        .post(format!("{}/api/v1/auth/login", server.base))
+        .json(&json!({"username":"importtarget","password":"correct horse"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(target_login.status(), StatusCode::OK);
+    let target_login: serde_json::Value = target_login.json().await.unwrap();
+    let target_token = target_login["token"].as_str().unwrap();
+
+    let targeted_import = http
+        .post(format!(
+            "{}/api/v1/admin/import/hmb?user_id={target_user_id}",
+            server.base
+        ))
+        .bearer_auth(admin_token)
+        .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+        .body(include_bytes!("../fixtures/legacy_backup.hmb").as_slice())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(targeted_import.status(), StatusCode::OK);
+    let target_playlists: serde_json::Value = http
+        .get(format!("{}/api/v1/playlists", server.base))
+        .bearer_auth(target_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(
+        target_playlists
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|playlist| playlist["title"] == "Fixture playlist"),
+        "imported playlist must land in the target user's library"
+    );
+
+    let self_import = http
+        .post(format!("{}/api/v1/admin/import/hmb", server.base))
+        .bearer_auth(target_token)
+        .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+        .body(include_bytes!("../fixtures/legacy_backup.hmb").as_slice())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        self_import.status(),
+        StatusCode::OK,
+        "non-admin users may import into their own account"
+    );
+
+    let foreign_import = http
+        .post(format!(
+            "{}/api/v1/admin/import/hmb?user_id={target_user_id}",
+            server.base
+        ))
+        .bearer_auth(&user_token)
+        .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+        .body(include_bytes!("../fixtures/legacy_backup.hmb").as_slice())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(foreign_import.status(), StatusCode::FORBIDDEN);
+
+    let missing_user_import = http
+        .post(format!(
+            "{}/api/v1/admin/import/hmb?user_id={}",
+            server.base,
+            uuid::Uuid::new_v4()
+        ))
+        .bearer_auth(admin_token)
+        .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+        .body(include_bytes!("../fixtures/legacy_backup.hmb").as_slice())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(missing_user_import.status(), StatusCode::NOT_FOUND);
 
     let delete_favorite = http
         .delete(format!("{}/api/v1/favorites/{media_id}", server.base))

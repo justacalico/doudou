@@ -811,4 +811,9 @@
   "@invalidCredentials": {},
   "credentialsRequired": "需要输入用户名和密码",
   "@credentialsRequired": {}
+,
+  "importHmb": "导入",
+  "@importHmb": {},
+  "importAccountPrompt": "选择此备份要导入到的账户",
+  "@importAccountPrompt": {}
 }

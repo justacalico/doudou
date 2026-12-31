@@ -1834,10 +1834,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get manageAccounts => 'Manage accounts';
 
   @override
-  String get serverAdminOnly =>
-      'You need an admin account on this server to manage it.';
-
-  @override
   String get importHmbBackup => 'Import backup (.hmb)';
 
   @override
@@ -1870,6 +1866,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get edit => 'Edit';
+
+  @override
+  String get importHmb => 'Import';
+
+  @override
+  String get importAccountPrompt =>
+      'Choose which account this backup imports into';
 }
 
 /// The translations for English, as used in Australia (`en_AU`).
@@ -3702,10 +3705,6 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
   String get manageAccounts => 'Manage accounts';
 
   @override
-  String get serverAdminOnly =>
-      'You need an admin account on this server to manage it.';
-
-  @override
   String get importHmbBackup => 'Import backup (.hmb)';
 
   @override
@@ -3738,4 +3737,11 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
 
   @override
   String get edit => 'Edit';
+
+  @override
+  String get importHmb => 'Import';
+
+  @override
+  String get importAccountPrompt =>
+      'Choose which account this backup imports into';
 }

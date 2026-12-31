@@ -26,6 +26,11 @@ pub async fn create(
     Json(input): Json<BackendInput>,
 ) -> ApiResult<(StatusCode, Json<Backend>)> {
     require_admin(&auth)?;
+    if input.kind != crate::models::BackendKind::YoutubeMusic {
+        return Err(crate::error::ApiError::bad_request(
+            "Only YouTube Music backends are supported",
+        ));
+    }
     let backend = create_backend(&state, auth.user.id, input).await?;
     audit(
         &state,
@@ -45,6 +50,11 @@ pub async fn update(
     Json(input): Json<BackendInput>,
 ) -> ApiResult<Json<Backend>> {
     require_admin(&auth)?;
+    if input.kind != crate::models::BackendKind::YoutubeMusic {
+        return Err(crate::error::ApiError::bad_request(
+            "Only YouTube Music backends are supported",
+        ));
+    }
     let backend = update_backend(&state, id, input).await?;
     audit(
         &state,

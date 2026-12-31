@@ -295,7 +295,20 @@ pub async fn import_hmb(
     Query(query): Query<HmbImportQuery>,
     body: Bytes,
 ) -> ApiResult<Json<ImportReport>> {
-    require_admin(&auth)?;
+    let target_user = query.user_id.unwrap_or(auth.user.id);
+    if target_user != auth.user.id {
+        require_admin(&auth)?;
+    }
+    let target_exists = crate::dbx!(&state.pool, "select 1 as one from users where id = $1", (sql, db) => async move {
+        let row = sqlx::query(sql)
+            .bind(target_user)
+            .fetch_optional(db)
+            .await?;
+        Ok::<_, ApiError>(row.is_some())
+    })?;
+    if !target_exists {
+        return Err(ApiError::not_found("User not found"));
+    }
     let boxes = parse_hmb(&body).map_err(|err| ApiError::bad_request(err.to_string()))?;
     let mut report = ImportReport {
         imported: 0,
@@ -330,7 +343,7 @@ pub async fn import_hmb(
                     report.duplicates += 1;
                     continue;
                 }
-                match library_store::add_favorite(&state, auth.user.id, song).await {
+                match library_store::add_favorite(&state, target_user, song).await {
                     Ok(_) => report.imported += 1,
                     Err(_) => report.failed += 1,
                 }
@@ -360,7 +373,7 @@ pub async fn import_hmb(
                 };
                 match library_store::add_history(
                     &state,
-                    auth.user.id,
+                    target_user,
                     crate::models::HistoryInput {
                         media: song,
                         played_at: None,
@@ -381,7 +394,7 @@ pub async fn import_hmb(
     for (_, playlist_id, title) in playlist_defs {
         let playlist = match library_store::create_playlist(
             &state,
-            auth.user.id,
+            target_user,
             &title,
             Some("Imported from a legacy Doudou backup"),
         )
@@ -418,7 +431,7 @@ pub async fn import_hmb(
                 };
                 match library_store::add_playlist_item(
                     &state,
-                    auth.user.id,
+                    target_user,
                     playlist.id,
                     song,
                     None,
@@ -448,12 +461,12 @@ pub async fn import_hmb(
         Some(auth.user.id),
         "import.hmb",
         None,
-        serde_json::to_value(&report).unwrap_or_else(|_| serde_json::json!({})),
+        serde_json::json!({"target_user": target_user, "report": serde_json::to_value(&report).unwrap_or_else(|_| serde_json::json!({}))}),
     )
     .await?;
     record_event(
         &state,
-        Some(auth.user.id),
+        Some(target_user),
         "library",
         None,
         serde_json::json!({"action":"import"}),
@@ -465,6 +478,7 @@ pub async fn import_hmb(
 #[derive(Debug, Deserialize)]
 pub struct HmbImportQuery {
     pub backend_id: Option<Uuid>,
+    pub user_id: Option<Uuid>,
 }
 
 pub async fn update_status(

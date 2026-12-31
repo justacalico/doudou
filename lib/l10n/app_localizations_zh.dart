@@ -1765,10 +1765,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get manageAccounts => 'Manage accounts';
 
   @override
-  String get serverAdminOnly =>
-      'You need an admin account on this server to manage it.';
-
-  @override
   String get importHmbBackup => 'Import backup (.hmb)';
 
   @override
@@ -1801,4 +1797,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get edit => 'Edit';
+
+  @override
+  String get importHmb => '导入';
+
+  @override
+  String get importAccountPrompt => '选择此备份要导入到的账户';
 }

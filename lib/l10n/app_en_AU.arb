@@ -1236,8 +1236,6 @@
   "@settingsServerDes": {},
   "manageAccounts": "Manage accounts",
   "@manageAccounts": {},
-  "serverAdminOnly": "You need an admin account on this server to manage it.",
-  "@serverAdminOnly": {},
   "importHmbBackup": "Import backup (.hmb)",
   "@importHmbBackup": {},
   "importingHmbBackup": "Importing backup...",
@@ -1258,4 +1256,9 @@
   "@hmbImportResult": {"placeholders": {"imported": {"type": "int"}, "skipped": {"type": "int"}, "duplicates": {"type": "int"}, "failed": {"type": "int"}}},
   "edit": "Edit",
   "@edit": {}
+,
+  "importHmb": "Import",
+  "@importHmb": {},
+  "importAccountPrompt": "Choose which account this backup imports into",
+  "@importAccountPrompt": {}
 }

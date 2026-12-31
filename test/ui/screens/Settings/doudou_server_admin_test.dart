@@ -83,13 +83,12 @@ Widget _wrap(Widget child) {
 }
 
 void main() {
-  testWidgets('non-admin sees the admin-only message', (tester) async {
+  testWidgets('non-admin can import but not manage accounts', (tester) async {
     final backend = _AdminBackend(me: _member());
     await tester.pumpWidget(_wrap(DoudouServerAdminSection(backend: backend)));
     await tester.pumpAndSettle();
 
-    expect(find.text('You need an admin account on this server to manage it.'),
-        findsOneWidget);
+    expect(find.text('Import backup (.hmb)'), findsOneWidget);
     expect(find.text('Manage accounts'), findsNothing);
   });
 
@@ -154,6 +153,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(backend.deleted, ['u1']);
     expect(find.text('bob'), findsNothing);
+  });
+
+  testWidgets('import account dialog picks a target account', (tester) async {
+    final backend = _AdminBackend(me: _admin())
+      ..users = [_admin(), _member()];
+    String? picked;
+    await tester.pumpWidget(_wrap(Builder(builder: (context) {
+      return TextButton(
+        onPressed: () async {
+          picked = await showDialog<String>(
+            context: context,
+            builder: (_) => DoudouImportAccountDialog(backend: backend),
+          );
+        },
+        child: const Text('open'),
+      );
+    })));
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Choose which account this backup imports into'),
+        findsOneWidget);
+
+    await tester.tap(find.text('admin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('bob').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Import'));
+    await tester.pumpAndSettle();
+
+    expect(picked, 'u1');
+  });
+
+  testWidgets('import account dialog cancel returns null', (tester) async {
+    final backend = _AdminBackend(me: _admin())..users = [_admin()];
+    String? picked = 'unset';
+    await tester.pumpWidget(_wrap(Builder(builder: (context) {
+      return TextButton(
+        onPressed: () async {
+          picked = await showDialog<String>(
+            context: context,
+            builder: (_) => DoudouImportAccountDialog(backend: backend),
+          );
+        },
+        child: const Text('open'),
+      );
+    })));
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(picked, isNull);
   });
 
   testWidgets('editing a user sends role and optional password',

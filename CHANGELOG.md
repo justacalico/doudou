@@ -12,6 +12,8 @@ previously per-version files that lived under `changelog/`.
 - Adding or editing a Doudou server now verifies the username and password against the server before saving, so a typo no longer saves a broken server. When the server has no owner account yet, the first-run setup is used for verification instead of login.
 
 #### Features
+- Importing a backup (.hmb) now always targets exactly one account. Admins pick which account receives the import before uploading, and regular users can import backups into their own account.
+- Doudou servers now only accept YouTube Music backends. Creating or updating other backend types is rejected by the API.
 - 重构应用更新检查 - (671902f) - HttpAnimations
 - Added a Rust and PostgreSQL Doudou server with account management, upstream media backends, private libraries, playback state sync, media proxying, backups, imports and Docker deployment.
 - Added Doudou server support to the client, including first-run setup, secure session storage, catalog browsing, private library state, downloads and server compatibility warnings.

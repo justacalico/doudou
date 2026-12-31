@@ -351,8 +351,8 @@ class DoudouServerBackend extends MusicBackend {
   Future<void> deleteServerUser(String id) =>
       _call(() => client.deleteUser(id));
 
-  Future<ApiImportReport> importHmbBackup(List<int> bytes) =>
-      _call(() => client.importHmb(bytes));
+  Future<ApiImportReport> importHmbBackup(List<int> bytes, {String? userId}) =>
+      _call(() => client.importHmb(bytes, userId: userId));
 
   Future<void> runServerUpdate() => _call(client.runServerUpdate);
 
