@@ -1157,6 +1157,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get openGitlab => '打开 GitLab';
 
   @override
+  String get licenses => '许可';
+
+  @override
   String get upToDate => '已是最新';
 
   @override

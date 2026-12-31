@@ -948,6 +948,8 @@
   "@oled": {},
   "openGitlab": "Открыть GitLab",
   "@openGitlab": {},
+  "licenses": "Лицензии",
+  "@licenses": {},
   "permissionDenied": "Доступ запрещён",
   "@permissionDenied": {},
   "pickDynamicColor": "Выбрать динамический цвет",

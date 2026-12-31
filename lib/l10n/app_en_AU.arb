@@ -821,6 +821,8 @@
   "@checkForUpdatesOnStartup": {},
   "openGitlab": "Open GitLab",
   "@openGitlab": {},
+  "licenses": "Licences",
+  "@licenses": {},
   "upToDate": "You're right, mate – you're up to date",
   "@upToDate": {},
   "checkingForUpdates": "Checking for updates…",
