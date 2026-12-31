@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:dio/dio.dart';
 
@@ -335,14 +336,48 @@ class DoudouApiClient {
     await _request('DELETE', '/api/v1/admin/users/$id');
   }
 
-  Future<ApiImportReport> importHmb(List<int> bytes, {String? userId}) async =>
-      ApiImportReport.fromJson(_object(await _request(
+  static const _hmbChunkSize = 8 * 1024 * 1024;
+
+  Future<ApiImportReport> importHmb(List<int> bytes, {String? userId}) async {
+    if (bytes.length <= _hmbChunkSize) {
+      return ApiImportReport.fromJson(_object(await _request(
         'POST',
         '/api/v1/admin/import/hmb',
         query: {'user_id': userId},
         data: Stream<List<int>>.value(bytes),
         contentType: "application/octet-stream",
       )));
+    }
+    final uploadId = _randomUploadId();
+    try {
+      for (var offset = 0; offset < bytes.length; offset += _hmbChunkSize) {
+        final end = min(offset + _hmbChunkSize, bytes.length);
+        await _request(
+          'POST',
+          '/api/v1/admin/import/hmb/uploads/$uploadId/chunks',
+          query: {'offset': offset},
+          data: Stream<List<int>>.value(bytes.sublist(offset, end)),
+          contentType: "application/octet-stream",
+        );
+      }
+      return ApiImportReport.fromJson(_object(await _request(
+        'POST',
+        '/api/v1/admin/import/hmb/uploads/$uploadId/finish',
+        query: {'user_id': userId},
+      )));
+    } catch (_) {
+      try {
+        await _request('DELETE', '/api/v1/admin/import/hmb/uploads/$uploadId');
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
+  static String _randomUploadId() {
+    final random = Random.secure();
+    final values = List<int>.generate(16, (_) => random.nextInt(256));
+    return values.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+  }
 
   Future<Map<String, ApiPage<ApiMediaItem>>> search(
     String query, {

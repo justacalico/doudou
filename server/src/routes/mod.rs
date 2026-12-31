@@ -136,7 +136,19 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/admin/backup", get(admin::backup))
         .route(
             "/api/v1/admin/import/hmb",
-            post(admin::import_hmb).layer(axum::extract::DefaultBodyLimit::max(512 * 1024 * 1024)),
+            post(admin::import_hmb).layer(axum::extract::DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/api/v1/admin/import/hmb/uploads/{upload_id}/chunks",
+            post(admin::import_hmb_chunk).layer(axum::extract::DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/api/v1/admin/import/hmb/uploads/{upload_id}/finish",
+            post(admin::import_hmb_finish),
+        )
+        .route(
+            "/api/v1/admin/import/hmb/uploads/{upload_id}",
+            delete(admin::import_hmb_cancel),
         )
         .layer(TraceLayer::new_for_http())
         .with_state(state)

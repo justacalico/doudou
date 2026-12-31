@@ -992,6 +992,70 @@ async fn semantic_api_enforces_roles_and_owns_library_state() {
         "large backup bodies must reach the parser instead of hitting the body limit"
     );
 
+    let upload_id = uuid::Uuid::new_v4();
+    let fixture = include_bytes!("../fixtures/legacy_backup.hmb");
+    let half = fixture.len() / 2;
+    for (offset, chunk) in [(0usize, &fixture[..half]), (half, &fixture[half..])] {
+        let chunk_response = http
+            .post(format!(
+                "{}/api/v1/admin/import/hmb/uploads/{upload_id}/chunks?offset={offset}",
+                server.base
+            ))
+            .bearer_auth(admin_token)
+            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+            .body(chunk)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(chunk_response.status(), StatusCode::NO_CONTENT);
+    }
+    let wrong_offset = http
+        .post(format!(
+            "{}/api/v1/admin/import/hmb/uploads/{upload_id}/chunks?offset=0",
+            server.base
+        ))
+        .bearer_auth(admin_token)
+        .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+        .body(&fixture[..8])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(wrong_offset.status(), StatusCode::CONFLICT);
+    let finish = http
+        .post(format!(
+            "{}/api/v1/admin/import/hmb/uploads/{upload_id}/finish",
+            server.base
+        ))
+        .bearer_auth(admin_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(finish.status(), StatusCode::OK);
+    let finish_report: serde_json::Value = finish.json().await.unwrap();
+    assert!(finish_report["imported"].as_i64().unwrap() >= 3);
+
+    let cancelled_id = uuid::Uuid::new_v4();
+    let cancel = http
+        .delete(format!(
+            "{}/api/v1/admin/import/hmb/uploads/{cancelled_id}",
+            server.base
+        ))
+        .bearer_auth(admin_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(cancel.status(), StatusCode::NO_CONTENT);
+    let missing_finish = http
+        .post(format!(
+            "{}/api/v1/admin/import/hmb/uploads/{cancelled_id}/finish",
+            server.base
+        ))
+        .bearer_auth(admin_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(missing_finish.status(), StatusCode::NOT_FOUND);
+
     let target_user = http
         .post(format!("{}/api/v1/admin/users", server.base))
         .bearer_auth(admin_token)

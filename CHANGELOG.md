@@ -13,6 +13,7 @@ previously per-version files that lived under `changelog/`.
 - Adding or editing a Doudou server now verifies the username and password against the server before saving, so a typo no longer saves a broken server. When the server has no owner account yet, the first-run setup is used for verification instead of login.
 
 #### Features
+- Backup imports now upload in 8MB chunks when the file is large, so importing through reverse proxies with request size limits (like Cloudflare's 100MB) works, and the server no longer has any upload size cap.
 - Importing a backup (.hmb) now always targets exactly one account. Admins pick which account receives the import before uploading, and regular users can import backups into their own account.
 - Doudou servers now only accept YouTube Music backends. Creating or updating other backend types is rejected by the API.
 - 重构应用更新检查 - (671902f) - HttpAnimations

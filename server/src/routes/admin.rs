@@ -1,5 +1,5 @@
 use axum::body::Bytes;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
@@ -293,6 +293,81 @@ pub async fn import_hmb(
     State(state): State<AppState>,
     auth: AuthUser,
     Query(query): Query<HmbImportQuery>,
+    body: Bytes,
+) -> ApiResult<Json<ImportReport>> {
+    run_hmb_import(state, auth, query, body).await
+}
+
+fn import_upload_path(upload_id: Uuid) -> std::path::PathBuf {
+    std::env::temp_dir()
+        .join("doudou-import-uploads")
+        .join(format!("{upload_id}.part"))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct HmbChunkQuery {
+    pub offset: Option<u64>,
+}
+
+pub async fn import_hmb_chunk(
+    State(_state): State<AppState>,
+    auth: AuthUser,
+    Path(upload_id): Path<Uuid>,
+    Query(query): Query<HmbChunkQuery>,
+    body: Bytes,
+) -> ApiResult<StatusCode> {
+    let _ = &auth;
+    let path = import_upload_path(upload_id);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|_| ApiError::internal("chunk store unavailable"))?;
+    }
+    let current = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+    if query.offset.unwrap_or(0) != current {
+        return Err(ApiError::conflict("Chunk offset does not match the stored upload"));
+    }
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .map_err(|_| ApiError::internal("chunk store unavailable"))?;
+    file.write_all(&body)
+        .map_err(|_| ApiError::internal("chunk store unavailable"))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn import_hmb_finish(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(upload_id): Path<Uuid>,
+    Query(query): Query<HmbImportQuery>,
+) -> ApiResult<Json<ImportReport>> {
+    let path = import_upload_path(upload_id);
+    let body = std::fs::read(&path).map_err(|_| ApiError::not_found("Import upload"))?;
+    let report = run_hmb_import(state, auth, query, Bytes::from(body)).await;
+    let _ = std::fs::remove_file(&path);
+    report
+}
+
+pub async fn import_hmb_cancel(
+    State(_state): State<AppState>,
+    auth: AuthUser,
+    Path(upload_id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
+    let _ = &auth;
+    let path = import_upload_path(upload_id);
+    if path.exists() {
+        std::fs::remove_file(&path)
+            .map_err(|_| ApiError::internal("chunk store unavailable"))?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn run_hmb_import(
+    state: AppState,
+    auth: AuthUser,
+    query: HmbImportQuery,
     body: Bytes,
 ) -> ApiResult<Json<ImportReport>> {
     let target_user = query.user_id.unwrap_or(auth.user.id);
