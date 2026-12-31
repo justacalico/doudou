@@ -329,6 +329,31 @@ class DoudouServerBackend extends MusicBackend {
   Future<void> revokeSession(String id) =>
       _call(() => client.revokeSession(id));
 
+  Future<List<ApiUser>> serverUsers() => _call(client.users);
+
+  Future<ApiUser> createServerUser({
+    required String username,
+    required String password,
+    required String role,
+  }) =>
+      _call(() => client.createUser(
+          username: username, password: password, role: role));
+
+  Future<ApiUser> updateServerUser(
+    String id, {
+    String? password,
+    String? role,
+    bool? disabled,
+  }) =>
+      _call(() => client.updateUser(id,
+          password: password, role: role, disabled: disabled));
+
+  Future<void> deleteServerUser(String id) =>
+      _call(() => client.deleteUser(id));
+
+  Future<ApiImportReport> importHmbBackup(List<int> bytes) =>
+      _call(() => client.importHmb(bytes));
+
   Future<void> runServerUpdate() => _call(client.runServerUpdate);
 
   Future<void> runServerRollback() => _call(client.runServerRollback);

@@ -13,6 +13,7 @@ mixin __SettingsViewStateBase on State<_SettingsView> {
     (_SettingsSectionId.content, Icons.movie_outlined, 'content'),
     (_SettingsSectionId.playback, Icons.music_note_outlined, 'musicPlayback'),
     (_SettingsSectionId.servers, Icons.dns_outlined, 'servers'),
+    (_SettingsSectionId.server, Icons.admin_panel_settings_outlined, 'server'),
     (_SettingsSectionId.download, Icons.download_outlined, 'download'),
     (_SettingsSectionId.backup, Icons.restore_outlined, 'backup'),
     (_SettingsSectionId.misc, Icons.miscellaneous_services_outlined, 'misc'),
@@ -21,6 +22,7 @@ mixin __SettingsViewStateBase on State<_SettingsView> {
 
   static const _mobileClusters = <(_SettingsSectionId, String, String)>[
     (_SettingsSectionId.servers, 'ACCOUNTS', 'accounts'),
+    (_SettingsSectionId.server, 'ACCOUNTS', 'accounts'),
     (_SettingsSectionId.backup, 'ACCOUNTS', 'accounts'),
     (_SettingsSectionId.content, 'LIBRARY', 'library'),
     (_SettingsSectionId.download, 'LIBRARY', 'library'),
@@ -67,6 +69,8 @@ Widget build(BuildContext context);
   List<Widget> _buildPlayback( BuildContext context, SettingsScreenController settings, );
   Widget _batteryStatusText( BuildContext context, SettingsScreenController settings, );
   List<Widget> _buildServers( BuildContext context, SettingsScreenController settings, );
+  List<Widget> _buildServer( BuildContext context, SettingsScreenController settings, );
+  bool _serverSectionEnabled( SettingsScreenController settings, );
   Future<void> _showAddProviderPicker(BuildContext context);
   List<Widget> _buildDownload( BuildContext context, SettingsScreenController settings, );
   List<Widget> _buildBackup(BuildContext context);

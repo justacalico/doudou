@@ -71,12 +71,13 @@ class DoudouApiClient {
     String path, {
     Map<String, dynamic>? query,
     dynamic data,
+    String? contentType,
   }) async {
     try {
       return await dio.request<T>(
         _uri(path, query).toString(),
         data: data,
-        options: _options.copyWith(method: method),
+        options: _options.copyWith(method: method, contentType: contentType),
       );
     } on DioException catch (e) {
       final fallback = _plainHttpFallbackBase(e);
@@ -85,7 +86,7 @@ class DoudouApiClient {
         final response = await dio.request<T>(
           _uriWithBase(fallback, path, query).toString(),
           data: data,
-          options: _options.copyWith(method: method),
+          options: _options.copyWith(method: method, contentType: contentType),
         );
         baseUrl = fallback;
         return response;
@@ -333,6 +334,14 @@ class DoudouApiClient {
   Future<void> deleteUser(String id) async {
     await _request('DELETE', '/api/v1/admin/users/$id');
   }
+
+  Future<ApiImportReport> importHmb(List<int> bytes) async =>
+      ApiImportReport.fromJson(_object(await _request(
+        'POST',
+        '/api/v1/admin/import/hmb',
+        data: Stream<List<int>>.value(bytes),
+        contentType: "application/octet-stream",
+      )));
 
   Future<Map<String, ApiPage<ApiMediaItem>>> search(
     String query, {

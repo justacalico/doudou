@@ -144,6 +144,23 @@ mixin _SettingsViewServerMixin on __SettingsViewStateBase {
     ];
   }
 
+  bool _serverSectionEnabled(SettingsScreenController settings) {
+    return settings.activeServer?.type == ServerType.doudou;
+  }
+
+  List<Widget> _buildServer(
+    BuildContext context,
+    SettingsScreenController settings,
+  ) {
+    final server = settings.activeServer;
+    if (server == null || server.type != ServerType.doudou) {
+      return const [];
+    }
+    final backend = settings.backendForServer(server);
+    if (backend is! DoudouServerBackend) return const [];
+    return [DoudouServerAdminSection(backend: backend)];
+  }
+
   Future<void> _showAddProviderPicker(BuildContext context) async {
     final selected = await showDialog<ServerType>(
       context: context,

@@ -1834,4 +1834,51 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get credentialsRequired => 'Требуются имя пользователя и пароль';
+
+  @override
+  String get server => 'Server';
+
+  @override
+  String get settingsServerDes => 'Manage server accounts and imports';
+
+  @override
+  String get manageAccounts => 'Manage accounts';
+
+  @override
+  String get serverAdminOnly =>
+      'You need an admin account on this server to manage it.';
+
+  @override
+  String get importHmbBackup => 'Import backup (.hmb)';
+
+  @override
+  String get importingHmbBackup => 'Importing backup...';
+
+  @override
+  String get role => 'Role';
+
+  @override
+  String get admin => 'Admin';
+
+  @override
+  String get userRole => 'User';
+
+  @override
+  String get createAccount => 'Create account';
+
+  @override
+  String get newPasswordOptional => 'New password (optional)';
+
+  @override
+  String get deleteAccountConfirm =>
+      'Delete this account? This cannot be undone.';
+
+  @override
+  String hmbImportResult(
+      int imported, int skipped, int duplicates, int failed) {
+    return 'Imported $imported, skipped $skipped, duplicates $duplicates, failed $failed';
+  }
+
+  @override
+  String get edit => 'Edit';
 }

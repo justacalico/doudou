@@ -3508,6 +3508,90 @@ abstract class AppLocalizations {
   /// In en_AU, this message translates to:
   /// **'Username and password are required'**
   String get credentialsRequired;
+
+  /// No description provided for @server.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Server'**
+  String get server;
+
+  /// No description provided for @settingsServerDes.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Manage server accounts and imports'**
+  String get settingsServerDes;
+
+  /// No description provided for @manageAccounts.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Manage accounts'**
+  String get manageAccounts;
+
+  /// No description provided for @serverAdminOnly.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'You need an admin account on this server to manage it.'**
+  String get serverAdminOnly;
+
+  /// No description provided for @importHmbBackup.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Import backup (.hmb)'**
+  String get importHmbBackup;
+
+  /// No description provided for @importingHmbBackup.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Importing backup...'**
+  String get importingHmbBackup;
+
+  /// No description provided for @role.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Role'**
+  String get role;
+
+  /// No description provided for @admin.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Admin'**
+  String get admin;
+
+  /// No description provided for @userRole.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'User'**
+  String get userRole;
+
+  /// No description provided for @createAccount.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Create account'**
+  String get createAccount;
+
+  /// No description provided for @newPasswordOptional.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'New password (optional)'**
+  String get newPasswordOptional;
+
+  /// No description provided for @deleteAccountConfirm.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Delete this account? This cannot be undone.'**
+  String get deleteAccountConfirm;
+
+  /// No description provided for @hmbImportResult.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Imported {imported}, skipped {skipped}, duplicates {duplicates}, failed {failed}'**
+  String hmbImportResult(int imported, int skipped, int duplicates, int failed);
+
+  /// No description provided for @edit.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Edit'**
+  String get edit;
 }
 
 class _AppLocalizationsDelegate

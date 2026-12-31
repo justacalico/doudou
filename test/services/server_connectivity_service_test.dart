@@ -9,6 +9,7 @@ import 'package:doudou/ui/shell_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../goldens/golden_fakes.dart';
 
@@ -35,6 +36,10 @@ Future<void> flush() async {
 
 void main() {
   late Directory dir;
+
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
 
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('connectivity_test_');

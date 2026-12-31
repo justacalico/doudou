@@ -423,3 +423,29 @@ class LoginResult {
         user: ApiUser.fromJson(Map<String, dynamic>.from(json['user'] as Map)),
       );
 }
+
+class ApiImportReport {
+  ApiImportReport({
+    required this.imported,
+    required this.skipped,
+    required this.duplicates,
+    required this.failed,
+    this.messages = const [],
+  });
+
+  final int imported;
+  final int skipped;
+  final int duplicates;
+  final int failed;
+  final List<String> messages;
+
+  factory ApiImportReport.fromJson(Map<String, dynamic> json) =>
+      ApiImportReport(
+        imported: json['imported'] as int? ?? 0,
+        skipped: json['skipped'] as int? ?? 0,
+        duplicates: json['duplicates'] as int? ?? 0,
+        failed: json['failed'] as int? ?? 0,
+        messages:
+            (json['messages'] as List? ?? const []).map((e) => e.toString()).toList(),
+      );
+}

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '/utils/app_l10n.dart';
 import '/utils/helper.dart';
 import '/models/server.dart';
+import '/services/backend/doudou_server_backend.dart';
 import '/services/discord_rpc_service.dart';
 import '/services/export_service.dart';
 import '/services/library_sync_service.dart';
@@ -20,6 +21,7 @@ import '/ui/player/player_controller.dart';
 import '/ui/screens/Library/library_controller.dart';
 import '/ui/screens/Settings/add_server_dialog.dart';
 import 'doudou_server_status_tile.dart';
+import 'doudou_server_admin.dart';
 import 'doudou_server_management.dart';
 import 'download_storage_tile.dart';
 import '/ui/screens/Settings/settings_dialogs.dart';
@@ -65,6 +67,7 @@ enum _SettingsSectionId {
   content,
   playback,
   servers,
+  server,
   download,
   backup,
   misc,
@@ -281,12 +284,14 @@ class _SettingsNavTile extends StatefulWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.enabled = true,
   });
 
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final bool enabled;
 
   @override
   State<_SettingsNavTile> createState() => _SettingsNavTileState();
@@ -298,9 +303,11 @@ class _SettingsNavTileState extends State<_SettingsNavTile> {
   @override
   Widget build(BuildContext context) {
     final c = context.doudouColors;
-    final iconColor = widget.selected
-        ? c.textPrimary
-        : (_hover ? c.textPrimary : c.textSecondary);
+    final iconColor = !widget.enabled
+        ? c.textDisabled
+        : widget.selected
+            ? c.textPrimary
+            : (_hover ? c.textPrimary : c.textSecondary);
     final bgColor = widget.selected
         ? c.surfaceSelected
         : (_hover ? c.stateHover : Colors.transparent);
@@ -309,8 +316,8 @@ class _SettingsNavTileState extends State<_SettingsNavTile> {
       button: true,
       selected: widget.selected,
       child: InkWell(
-        onTap: widget.onTap,
-        onHover: (v) => setState(() => _hover = v),
+        onTap: widget.enabled ? widget.onTap : null,
+        onHover: widget.enabled ? (v) => setState(() => _hover = v) : null,
         borderRadius: BorderRadius.circular(8),
         hoverColor: Colors.transparent,
         splashColor: Colors.transparent,

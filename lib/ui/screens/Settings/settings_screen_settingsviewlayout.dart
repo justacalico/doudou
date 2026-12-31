@@ -177,21 +177,29 @@ mixin _SettingsViewLayoutMixin on __SettingsViewStateBase {
   Widget _buildNavTile(BuildContext context, _SettingsSectionId id) {
     final meta = __SettingsViewStateBase._sectionMeta.firstWhere((e) => e.$1 == id);
     final label = _sectionTitle(context, id);
-    final tile = _SettingsNavTile(
-      icon: meta.$2,
-      label: label,
-      selected: _selected == id,
-      onTap: () => setState(() => _selected = id),
-    );
-
-    if (_isTv(context)) {
-      return TvFocusHighlight(
-        borderRadius: 8,
-        onSelect: () => setState(() => _selected = id),
-        child: tile,
+    final settings = Get.find<SettingsScreenController>();
+    Widget buildTile(bool enabled) {
+      final tile = _SettingsNavTile(
+        icon: meta.$2,
+        label: label,
+        selected: _selected == id,
+        enabled: enabled,
+        onTap: () => setState(() => _selected = id),
       );
+
+      if (_isTv(context)) {
+        return TvFocusHighlight(
+          borderRadius: 8,
+          onSelect: enabled ? () => setState(() => _selected = id) : null,
+          child: tile,
+        );
+      }
+      return tile;
     }
-    return tile;
+
+    if (id != _SettingsSectionId.server) return buildTile(true);
+    return Obx(
+        () => buildTile(_serverSectionEnabled(settings)));
   }
 
   Widget _buildMobileSectionRow(
@@ -203,54 +211,63 @@ mixin _SettingsViewLayoutMixin on __SettingsViewStateBase {
     final theme = Theme.of(context);
     final colors = context.doudouColors;
 
-    final tile = ListTile(
-      dense: true,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-      ),
-      leading: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: colors.surfaceElevated,
+    Widget buildTile(bool enabled) {
+      final tile = ListTile(
+        dense: true,
+        enabled: enabled,
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
         ),
-        child: Icon(
-          meta.$2,
-          size: 18,
-          color: colors.textSecondary,
+        leading: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: colors.surfaceElevated,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(
+            meta.$2,
+            size: 18,
+            color: enabled ? colors.textSecondary : colors.textDisabled,
+          ),
         ),
-      ),
-      title: Text(
-        _sectionTitle(context, id),
-        style: theme.textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.w600,
-          fontSize: 15,
+        title: Text(
+          _sectionTitle(context, id),
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+          ),
         ),
-      ),
-      subtitle: Text(
-        _sectionSubtitle(context, id),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: colors.textTertiary,
+        subtitle: Text(
+          _sectionSubtitle(context, id),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.textTertiary,
+          ),
         ),
-      ),
-      trailing: Icon(
-        Icons.chevron_right_rounded,
-        color: colors.textDisabled,
-      ),
-      onTap: () => _openSectionSubPage(context, settings, id),
-    );
-
-    if (_isTv(context)) {
-      return TvFocusHighlight(
-        borderRadius: 10,
-        onSelect: () => _openSectionSubPage(context, settings, id),
-        child: tile,
+        trailing: Icon(
+          Icons.chevron_right_rounded,
+          color: colors.textDisabled,
+        ),
+        onTap:
+            enabled ? () => _openSectionSubPage(context, settings, id) : null,
       );
+
+      if (_isTv(context)) {
+        return TvFocusHighlight(
+          borderRadius: 10,
+          onSelect:
+              enabled ? () => _openSectionSubPage(context, settings, id) : null,
+          child: tile,
+        );
+      }
+      return tile;
     }
-    return tile;
+
+    if (id != _SettingsSectionId.server) return buildTile(true);
+    return Obx(
+        () => buildTile(_serverSectionEnabled(settings)));
   }
 
   void _openSectionSubPage(
