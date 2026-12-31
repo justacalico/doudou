@@ -324,7 +324,9 @@ pub async fn import_hmb_chunk(
     }
     let current = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
     if query.offset.unwrap_or(0) != current {
-        return Err(ApiError::conflict("Chunk offset does not match the stored upload"));
+        return Err(ApiError::conflict(
+            "Chunk offset does not match the stored upload",
+        ));
     }
     use std::io::Write;
     let mut file = std::fs::OpenOptions::new()
@@ -358,8 +360,7 @@ pub async fn import_hmb_cancel(
     let _ = &auth;
     let path = import_upload_path(upload_id);
     if path.exists() {
-        std::fs::remove_file(&path)
-            .map_err(|_| ApiError::internal("chunk store unavailable"))?;
+        std::fs::remove_file(&path).map_err(|_| ApiError::internal("chunk store unavailable"))?;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -385,7 +386,9 @@ async fn run_hmb_import(
         return Err(ApiError::not_found("User not found"));
     }
     let mut boxes = crate::hive_import::parse_hmb_where(&body, |name| {
-        box_matches(name, "libfav") || box_matches(name, "librp") || box_matches(name, "libraryplaylists")
+        box_matches(name, "libfav")
+            || box_matches(name, "librp")
+            || box_matches(name, "libraryplaylists")
     })
     .map_err(|err| ApiError::bad_request(err.to_string()))?;
     let item_box_names: std::collections::HashSet<String> = playlist_boxes(&boxes)

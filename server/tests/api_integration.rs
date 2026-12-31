@@ -612,8 +612,7 @@ async fn semantic_api_enforces_roles_and_owns_library_state() {
             .unwrap(),
     )
     .unwrap();
-    let backend_id =
-        insert_upstream_backend(&server_database.url, &upstream, admin_user_id).await;
+    let backend_id = insert_upstream_backend(&server_database.url, &upstream, admin_user_id).await;
 
     let listed: serde_json::Value = http
         .get(format!("{}/api/v1/backends", server.base))
