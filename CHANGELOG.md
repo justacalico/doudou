@@ -4,6 +4,12 @@ All notable changes to Doudou are recorded here. This file consolidates the
 previously per-version files that lived under `changelog/`.
 
 - - -
+## v24.3.0 - 2026-12-31
+#### Features
+- 添加应用内许可页面入口 - (dcb7eb5) - HttpAnimations
+
+- - -
+
 ## v24.2.0 - 2026-12-31
 #### Features
 - Added a licences row in App Info that opens the licence page for the app and bundled packages.
