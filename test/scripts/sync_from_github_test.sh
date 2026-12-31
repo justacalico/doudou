@@ -26,18 +26,20 @@ if [ "$1" = "release" ] && [ "$2" = "download" ]; then
     shift
   done
   mkdir -p "$dir"
-  if [ "${GH_EMPTY_DOWNLOADS:-0}" -gt 0 ]; then
-    count_file="${GH_DOWNLOAD_COUNT_FILE:?}"
-    count=0
-    [ -f "$count_file" ] && count=$(cat "$count_file")
-    count=$((count + 1))
-    printf '%s' "$count" > "$count_file"
-    if [ "$count" -le "$GH_EMPTY_DOWNLOADS" ]; then
-      exit 0
-    fi
+  count_file="${GH_DOWNLOAD_COUNT_FILE:?}"
+  count=0
+  [ -f "$count_file" ] && count=$(cat "$count_file")
+  count=$((count + 1))
+  printf '%s' "$count" > "$count_file"
+  if [ "$count" -le "${GH_EMPTY_DOWNLOADS:-0}" ]; then
+    exit 0
   fi
   printf 'apk' > "$dir/doudou-phone-24.0.1.apk"
-  printf 'old sums' > "$dir/SHA256SUMS.txt"
+  if [ "$count" -le "${GH_PARTIAL_DOWNLOADS:-0}" ]; then
+    exit 0
+  fi
+  sum=$(sha256sum "$dir/doudou-phone-24.0.1.apk" | cut -d' ' -f1)
+  printf '%s  %s\n' "$sum" "doudou-phone-24.0.1.apk" > "$dir/SHA256SUMS.txt"
   exit 0
 fi
 exit 1
@@ -133,10 +135,15 @@ fi
 grep -q 'doudou-phone-24.0.1.apk' "$TMP/project/SHA256SUMS.txt" || fail "artifact checksum missing"
 
 run_sync env GH_EMPTY_DOWNLOADS=2 bash "$SCRIPT" > "$TMP/retry-out"
-grep -q 'assets are not visible yet (attempt 1/8)' "$TMP/retry-out" || fail "first empty download was not retried"
-grep -q 'assets are not visible yet (attempt 2/8)' "$TMP/retry-out" || fail "second empty download was not retried"
+grep -q 'assets are not ready yet (attempt 1/8)' "$TMP/retry-out" || fail "first empty download was not retried"
+grep -q 'assets are not ready yet (attempt 2/8)' "$TMP/retry-out" || fail "second empty download was not retried"
 [ "$(cat "$TMP/gh-download-count")" -eq 3 ] || fail "asset download did not stop after files appeared"
 [ -f "$TMP/project/release-assets/doudou-phone-24.0.1.apk" ] || fail "asset missing after retried download"
+
+run_sync env GH_PARTIAL_DOWNLOADS=1 bash "$SCRIPT" > "$TMP/partial-out"
+grep -q 'assets are not ready yet (attempt 1/8)' "$TMP/partial-out" || fail "incomplete download was not retried"
+[ "$(cat "$TMP/gh-download-count")" -eq 2 ] || fail "incomplete asset set did not become complete"
+[ -f "$TMP/project/release-assets/SHA256SUMS.txt" ] || fail "checksum asset missing after retried download"
 
 rm -f "$TMP/glab-create-args"
 set +e
@@ -144,7 +151,7 @@ out=$(run_sync env GH_EMPTY_DOWNLOADS=99 bash "$SCRIPT" 2>&1)
 status=$?
 set -e
 [ "$status" -ne 0 ] || fail "persistently empty assets should fail"
-printf '%s\n' "$out" | grep -q 'has no downloadable assets' || fail "empty asset error missing: $out"
+printf '%s\n' "$out" | grep -q 'has no complete downloadable assets' || fail "empty asset error missing: $out"
 [ ! -f "$TMP/glab-create-args" ] || fail "release created without assets"
 
 rm -rf "$TMP/project"

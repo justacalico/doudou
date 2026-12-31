@@ -19,7 +19,7 @@ previously per-version files that lived under `changelog/`.
 - 完成 Rust 客户端服务器拆分 - (92d56cd) - HttpAnimations
 - 增加 Rust 服务端和客户端集成 - (ecdcf16) - HttpAnimations
 #### Bug Fixes
-- Fixed GitLab release sync failing when GitHub release assets were not visible yet. The sync now retries the asset download instead of treating the initially empty asset list as final.
+- Fixed GitLab release sync failing when GitHub release assets were not visible yet. The sync now retries until the complete checksummed asset set is available instead of treating an empty or partial response as final.
 - 修复 Doudou 服务器下专辑与歌单曲目空白 - (6a7fb69) - HttpAnimations
 - 修复大体积 hmb 备份导入失败并大幅加速导入 - (8b96302) - HttpAnimations
 - 修复 HTTPS 条目无法连接纯 HTTP 服务器 - (135516c) - HttpAnimations
