@@ -1562,9 +1562,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get autoRadioDes => '播放 YouTube Music 中的单首歌曲时自动启动电台模式';
 
   @override
-  String get resyncLibraryNow => '立即重新同步曲库';
-
-  @override
   String get playbackDiagnosticsRelease => '播放诊断（正式版）';
 
   @override
@@ -1620,12 +1617,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get done => 'Done';
-
-  @override
-  String get syncing => 'Syncing...';
-
-  @override
-  String get sync => 'Sync';
 
   @override
   String get accounts => 'ACCOUNTS';

@@ -4,7 +4,6 @@ mixin _SettingsViewBuildMixin on __SettingsViewStateBase {
   @override
   Widget build(BuildContext context) {
     final settings = Get.find<SettingsScreenController>();
-    final sync = Get.find<LibrarySyncService>();
     final layout = DoudouLayout.of(context);
     final useTwoPane =
         layout.isDesktop || (layout.isTablet && layout.size.width >= 840);
@@ -37,8 +36,8 @@ mixin _SettingsViewBuildMixin on __SettingsViewStateBase {
           if (showHeader) _buildHeader(context, useTwoPane),
           Expanded(
             child: useTwoPane
-                ? _buildTwoPane(context, settings, sync)
-                : _buildSinglePane(context, settings, sync, bottomPadding),
+                ? _buildTwoPane(context, settings)
+                : _buildSinglePane(context, settings, bottomPadding),
           ),
         ],
       ),

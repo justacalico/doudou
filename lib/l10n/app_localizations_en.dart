@@ -1621,9 +1621,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Automatically start radio mode when playing a single song from YouTube Music';
 
   @override
-  String get resyncLibraryNow => 'Resync Library Now';
-
-  @override
   String get playbackDiagnosticsRelease => 'Playback diagnostics (release)';
 
   @override
@@ -1682,12 +1679,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get done => 'Done';
-
-  @override
-  String get syncing => 'Syncing...';
-
-  @override
-  String get sync => 'Sync';
 
   @override
   String get accounts => 'ACCOUNTS';
@@ -3451,9 +3442,6 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
       'Automatically start radio mode when playing a single song from YouTube Music';
 
   @override
-  String get resyncLibraryNow => 'Resync Library Now';
-
-  @override
   String get playbackDiagnosticsRelease => 'Playback diagnostics (release)';
 
   @override
@@ -3512,12 +3500,6 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
 
   @override
   String get done => 'Done';
-
-  @override
-  String get syncing => 'Syncing...';
-
-  @override
-  String get sync => 'Sync';
 
   @override
   String get accounts => 'ACCOUNTS';

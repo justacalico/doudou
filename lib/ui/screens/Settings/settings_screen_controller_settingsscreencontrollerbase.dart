@@ -232,5 +232,4 @@ mixin _SettingsScreenControllerBase on GetxController {
   Future<void> unlinkPiped();
   Future<void> resetAppSettingsToDefault();
   Future<void> closeAllDatabases();
-  Future<void> resyncLibraryNow();
 }

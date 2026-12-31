@@ -28,8 +28,4 @@ mixin _SettingsOtherMixin on _SettingsScreenControllerBase {
     await Hive.close();
   }
 
-  Future<void> resyncLibraryNow() async {
-    await Get.find<LibrarySyncService>().syncAll(force: true);
-  }
-
 }

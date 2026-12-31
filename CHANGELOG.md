@@ -20,6 +20,7 @@ previously per-version files that lived under `changelog/`.
 - When the active server cannot be reached, server-dependent pages and navigation entries are now greyed out and disabled for every server type, and the app drops you onto Library Downloads instead of Home. Downloads inside Library and Settings stay usable, already-downloaded media keeps playing, and contextual actions like "Go to album" and "View Artist" are disabled until the connection recovers.
 - Doudou servers now self-heal when the entry is saved as HTTPS but the server speaks plain HTTP. The client detects the failed TLS handshake, retries over plain HTTP, adopts the working scheme and saves it, so entries created before the HTTP default fix connect without manual repair.
 - Setting `DOUDOU_RESET_DB` before starting the server wipes the sqlite database files on launch, which gives a clean first-run setup for testing. It has no effect on PostgreSQL deployments.
+- Removed the Resync Library Now button from Settings. Library sync is automatic and the manual button should never be needed.
 - First server startup now creates the owner account from the server system's username. The initial password is `password`, and the client requires a replacement password before the server can be used.
 - Removed the legacy Dart sync server and native headless runner mode. Hive remains only for settings, downloads and offline caches, while synchronized favorites, playlists, history, progress and queue state belong to the server.
 

@@ -4,7 +4,6 @@ mixin _SettingsViewServerMixin on __SettingsViewStateBase {
   List<Widget> _buildServers(
     BuildContext context,
     SettingsScreenController settings,
-    LibrarySyncService sync,
   ) {
     final colors = context.doudouColors;
 
@@ -140,22 +139,6 @@ mixin _SettingsViewServerMixin on __SettingsViewStateBase {
             ),
             const DoudouServerManagementTile(),
           ],
-        );
-      }),
-      Obx(() {
-        final active = settings.activeServer;
-        final isNonYouTube =
-            active != null && active.type != ServerType.youtubeMusic;
-        if (!isNonYouTube) return const SizedBox.shrink();
-        return _SettingsListTile(
-          title: context.l10n.resyncLibraryNow,
-          trailing: TextButton(
-            onPressed:
-                sync.isSyncing.value ? null : () => settings.resyncLibraryNow(),
-            child: Text(sync.isSyncing.value
-                ? context.l10n.syncing
-                : context.l10n.sync),
-          ),
         );
       }),
     ];

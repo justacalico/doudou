@@ -36,8 +36,6 @@ void main() {
     dir = await Directory.systemTemp.createTemp('settings_misc_mcp_test_');
     Hive.init(dir.path);
     await Hive.openBox('AppPrefs');
-    // A non-YouTube active server keeps the servers view's resync Obx
-    // reading an observable, which GetX requires.
     Get.put<SettingsScreenController>(
         FakeSettingsScreenController()..serverType = ServerType.jellyfin);
     Get.put<LibrarySyncService>(FakeLibrarySyncService());

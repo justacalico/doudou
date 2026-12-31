@@ -3131,12 +3131,6 @@ abstract class AppLocalizations {
   /// **'Automatically start radio mode when playing a single song from YouTube Music'**
   String get autoRadioDes;
 
-  /// No description provided for @resyncLibraryNow.
-  ///
-  /// In en_AU, this message translates to:
-  /// **'Resync Library Now'**
-  String get resyncLibraryNow;
-
   /// No description provided for @playbackDiagnosticsRelease.
   ///
   /// In en_AU, this message translates to:
@@ -3250,18 +3244,6 @@ abstract class AppLocalizations {
   /// In en_AU, this message translates to:
   /// **'Done'**
   String get done;
-
-  /// No description provided for @syncing.
-  ///
-  /// In en_AU, this message translates to:
-  /// **'Syncing...'**
-  String get syncing;
-
-  /// No description provided for @sync.
-  ///
-  /// In en_AU, this message translates to:
-  /// **'Sync'**
-  String get sync;
 
   /// No description provided for @accounts.
   ///

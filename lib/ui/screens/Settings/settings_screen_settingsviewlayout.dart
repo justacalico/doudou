@@ -43,7 +43,6 @@ mixin _SettingsViewLayoutMixin on __SettingsViewStateBase {
   Widget _buildTwoPane(
     BuildContext context,
     SettingsScreenController settings,
-    LibrarySyncService sync,
   ) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -74,7 +73,6 @@ mixin _SettingsViewLayoutMixin on __SettingsViewStateBase {
                         children: _buildSectionChildren(
                           context,
                           settings,
-                          sync,
                           _selected,
                         ),
                       ),
@@ -92,7 +90,6 @@ mixin _SettingsViewLayoutMixin on __SettingsViewStateBase {
   Widget _buildSinglePane(
     BuildContext context,
     SettingsScreenController settings,
-    LibrarySyncService sync,
     double bottomPadding,
   ) {
     return ListView.builder(
@@ -128,7 +125,6 @@ mixin _SettingsViewLayoutMixin on __SettingsViewStateBase {
                   _buildMobileSectionRow(
                     context,
                     settings,
-                    sync,
                     sections[i],
                   ),
                   if (i < sections.length - 1) const Divider(height: 1),
@@ -201,7 +197,6 @@ mixin _SettingsViewLayoutMixin on __SettingsViewStateBase {
   Widget _buildMobileSectionRow(
     BuildContext context,
     SettingsScreenController settings,
-    LibrarySyncService sync,
     _SettingsSectionId id,
   ) {
     final meta = __SettingsViewStateBase._sectionMeta.firstWhere((e) => e.$1 == id);
@@ -245,13 +240,13 @@ mixin _SettingsViewLayoutMixin on __SettingsViewStateBase {
         Icons.chevron_right_rounded,
         color: colors.textDisabled,
       ),
-      onTap: () => _openSectionSubPage(context, settings, sync, id),
+      onTap: () => _openSectionSubPage(context, settings, id),
     );
 
     if (_isTv(context)) {
       return TvFocusHighlight(
         borderRadius: 10,
-        onSelect: () => _openSectionSubPage(context, settings, sync, id),
+        onSelect: () => _openSectionSubPage(context, settings, id),
         child: tile,
       );
     }
@@ -261,7 +256,6 @@ mixin _SettingsViewLayoutMixin on __SettingsViewStateBase {
   void _openSectionSubPage(
     BuildContext context,
     SettingsScreenController settings,
-    LibrarySyncService sync,
     _SettingsSectionId id,
   ) {
     final meta = __SettingsViewStateBase._sectionMeta.firstWhere((e) => e.$1 == id);
@@ -271,7 +265,7 @@ mixin _SettingsViewLayoutMixin on __SettingsViewStateBase {
           icon: meta.$2,
           title: _sectionTitle(ctx, id),
           childrenBuilder: (ctx) =>
-              _buildSectionChildren(ctx, settings, sync, id),
+              _buildSectionChildren(ctx, settings, id),
         ),
       ),
     );

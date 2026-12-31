@@ -1632,9 +1632,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Автоматически запускать режим радио при воспроизведении одной песни из YouTube Music';
 
   @override
-  String get resyncLibraryNow => 'Синхронизировать библиотеку';
-
-  @override
   String get playbackDiagnosticsRelease =>
       'Диагностика воспроизведения (релиз)';
 
@@ -1693,12 +1690,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get done => 'Done';
-
-  @override
-  String get syncing => 'Syncing...';
-
-  @override
-  String get sync => 'Sync';
 
   @override
   String get accounts => 'ACCOUNTS';
