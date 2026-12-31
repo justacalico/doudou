@@ -72,7 +72,16 @@ pub fn validate_password(password: &str) -> ApiResult<()> {
     }
 }
 
-pub fn user_from_row(row: &sqlx::postgres::PgRow) -> ApiResult<User> {
+pub fn user_from_row<R>(row: &R) -> ApiResult<User>
+where
+    for<'c> &'c str: sqlx::ColumnIndex<R>,
+    R: sqlx::Row,
+    for<'d> Uuid: sqlx::Decode<'d, R::Database> + sqlx::Type<R::Database>,
+    for<'d> String: sqlx::Decode<'d, R::Database> + sqlx::Type<R::Database>,
+    for<'d> chrono::DateTime<Utc>: sqlx::Decode<'d, R::Database> + sqlx::Type<R::Database>,
+    for<'d> Option<chrono::DateTime<Utc>>: sqlx::Decode<'d, R::Database> + sqlx::Type<R::Database>,
+    for<'d> bool: sqlx::Decode<'d, R::Database> + sqlx::Type<R::Database>,
+{
     let role_text: String = row.try_get("role").map_err(ApiError::from)?;
     Ok(User {
         id: row.try_get("id").map_err(ApiError::from)?,
@@ -125,23 +134,30 @@ pub async fn create_session(
 ) -> ApiResult<(String, DateTime<Utc>, Uuid)> {
     let token = generate_token();
     let expires_at = Utc::now() + ChronoDuration::days(state.config.session_days);
-    let row = sqlx::query(
-        "insert into sessions (user_id, token_hash, device_name, expires_at) values ($1,$2,$3,$4) returning id",
-    )
-    .bind(user_id)
-    .bind(token_hash(&token))
-    .bind(device_name)
-    .bind(expires_at)
-    .fetch_one(&state.pool)
-    .await?;
-    Ok((token, expires_at, row.get("id")))
+    let session_id = Uuid::new_v4();
+    let digest = token_hash(&token);
+    crate::dbx!(&state.pool, "insert into sessions (id, user_id, token_hash, device_name, expires_at) values ($1,$2,$3,$4,$5)", (sql, db) => async move {
+        sqlx::query(sql)
+            .bind(session_id)
+            .bind(user_id)
+            .bind(digest)
+            .bind(device_name)
+            .bind(expires_at)
+            .execute(db)
+            .await?;
+        Ok::<_, ApiError>(())
+    })?;
+    Ok((token, expires_at, session_id))
 }
 
 pub async fn revoke_session(state: &AppState, session_id: Uuid) -> ApiResult<()> {
-    sqlx::query("update sessions set revoked_at = now() where id = $1 and revoked_at is null")
-        .bind(session_id)
-        .execute(&state.pool)
-        .await?;
+    crate::dbx!(&state.pool, "update sessions set revoked_at = now() where id = $1 and revoked_at is null", (sql, db) => async move {
+        sqlx::query(sql)
+            .bind(session_id)
+            .execute(db)
+            .await?;
+        Ok::<_, ApiError>(())
+    })?;
     Ok(())
 }
 
@@ -170,17 +186,19 @@ impl FromRequestParts<AppState> for AuthUser {
             .strip_prefix("Bearer ")
             .filter(|v| !v.is_empty())
             .ok_or_else(ApiError::unauthorized)?;
-        let row = sqlx::query(
-            "select u.id, u.username, u.role, u.created_at, u.disabled_at, u.password_change_required, s.id as session_id
+        let token_digest = token_hash(token);
+        let (user, session_id) = crate::dbx!(&app.pool, "select u.id, u.username, u.role, u.created_at, u.disabled_at, u.password_change_required, s.id as session_id
              from sessions s join users u on u.id = s.user_id
-             where s.token_hash = $1 and s.revoked_at is null and s.expires_at > now()",
-        )
-        .bind(token_hash(token))
-        .fetch_optional(&app.pool)
-        .await
-        .map_err(ApiError::from)?
-        .ok_or_else(ApiError::unauthorized)?;
-        let user = user_from_row(&row)?;
+             where s.token_hash = $1 and s.revoked_at is null and s.expires_at > now()", (sql, db) => async move {
+            let row = sqlx::query(sql)
+                .bind(token_digest)
+                .fetch_optional(db)
+                .await?
+                .ok_or_else(ApiError::unauthorized)?;
+            let user = user_from_row(&row)?;
+            let session_id: Uuid = row.try_get("session_id").map_err(ApiError::from)?;
+            Ok::<_, ApiError>((user, session_id))
+        })?;
         if user.disabled_at.is_some() {
             return Err(ApiError::unauthorized());
         }
@@ -195,11 +213,13 @@ impl FromRequestParts<AppState> for AuthUser {
                 "Password must be changed before using the server",
             ));
         }
-        let session_id: Uuid = row.try_get("session_id").map_err(ApiError::from)?;
-        let _ = sqlx::query("update sessions set last_seen_at = now() where id = $1")
-            .bind(session_id)
-            .execute(&app.pool)
-            .await;
+        let _ = crate::dbx!(&app.pool, "update sessions set last_seen_at = now() where id = $1", (sql, db) => async move {
+            sqlx::query(sql)
+                .bind(session_id)
+                .execute(db)
+                .await
+                .map(|_| ())
+        });
         Ok(AuthUser { user, session_id })
     }
 }
@@ -227,9 +247,11 @@ mod tests {
     }
 
     fn rate_limit_state() -> AppState {
-        let pool = sqlx::postgres::PgPoolOptions::new()
-            .connect_lazy("postgres://doudou:doudou@localhost/doudou")
-            .unwrap();
+        let pool = crate::db::DbPool::Postgres(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://doudou:doudou@localhost/doudou")
+                .unwrap(),
+        );
         let mut config = crate::config::Config::from_env().unwrap();
         config.login_attempts_per_minute = 2;
         AppState::new(pool, config)

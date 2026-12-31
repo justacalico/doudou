@@ -30,7 +30,7 @@ impl Config {
         Ok(Self {
             database_url: env::var("DATABASE_URL")
                 .or_else(|_| env::var("DOUDOU_DATABASE_URL"))
-                .unwrap_or_else(|_| "postgres://doudou:doudou@localhost:5432/doudou".to_string()),
+                .unwrap_or_else(|_| "sqlite:doudou-server.db".to_string()),
             listen_addr: format!("{host}:{port}").parse()?,
             server_version: env!("CARGO_PKG_VERSION").to_string(),
             api_version: "1.0.0".to_string(),

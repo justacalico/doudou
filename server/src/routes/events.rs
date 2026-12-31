@@ -8,7 +8,7 @@ use serde::Deserialize;
 use sqlx::Row;
 
 use crate::auth::AuthUser;
-use crate::error::ApiResult;
+use crate::error::{ApiError, ApiResult};
 use crate::events::EventMessage;
 use crate::state::AppState;
 
@@ -24,28 +24,30 @@ pub async fn events(
 ) -> ApiResult<Sse<impl futures_util::Stream<Item = Result<Event, Infallible>>>> {
     let receiver = state.events.subscribe();
     let since = query.since.unwrap_or(0).max(0);
-    let rows = sqlx::query(
-        "select id, user_id, aggregate, aggregate_id, payload, created_at from events where id > $1 and (user_id is null or user_id = $2) order by id asc",
-    )
-    .bind(since)
-    .bind(auth.user.id)
-    .fetch_all(&state.pool)
-    .await?;
-    let latest: i64 = sqlx::query("select coalesce(max(id), 0)::bigint as id from events")
-        .fetch_one(&state.pool)
-        .await?
-        .get("id");
-    let mut backlog = Vec::new();
-    for row in rows {
-        backlog.push(EventMessage {
-            revision: row.get("id"),
-            user_id: row.get("user_id"),
-            aggregate: row.get("aggregate"),
-            aggregate_id: row.get("aggregate_id"),
-            payload: row.get("payload"),
-            created_at: row.get("created_at"),
-        });
-    }
+    let user_id = auth.user.id;
+    let (backlog, latest) = crate::dbx!(&state.pool, "select id, user_id, aggregate, aggregate_id, payload, created_at from events where id > $1 and (user_id is null or user_id = $2) order by id asc", (sql, db) => async move {
+        let rows = sqlx::query(sql)
+            .bind(since)
+            .bind(user_id)
+            .fetch_all(db)
+            .await?;
+        let latest_row = sqlx::query("select coalesce(max(id), 0) as id from events")
+            .fetch_one(db)
+            .await?;
+        let latest: i64 = latest_row.get("id");
+        let mut backlog = Vec::new();
+        for row in rows {
+            backlog.push(EventMessage {
+                revision: row.get("id"),
+                user_id: row.get("user_id"),
+                aggregate: row.get("aggregate"),
+                aggregate_id: row.get("aggregate_id"),
+                payload: row.get("payload"),
+                created_at: row.get("created_at"),
+            });
+        }
+        Ok::<_, ApiError>((backlog, latest))
+    })?;
 
     fn sse_event(message: EventMessage) -> Result<Event, Infallible> {
         let data = serde_json::to_string(&message).unwrap_or_else(|_| "{}".into());

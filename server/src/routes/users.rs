@@ -17,15 +17,15 @@ pub async fn list_users(
     auth: AuthUser,
 ) -> ApiResult<Json<Vec<User>>> {
     require_admin(&auth)?;
-    let rows = sqlx::query(
-        "select id, username, role, created_at, disabled_at, password_change_required from users order by username",
-    )
-    .fetch_all(&state.pool)
-    .await?;
-    rows.iter()
-        .map(user_from_row)
-        .collect::<Result<Vec<_>, _>>()
-        .map(Json)
+    crate::dbx!(&state.pool, "select id, username, role, created_at, disabled_at, password_change_required from users order by username", (sql, db) => async move {
+        let rows = sqlx::query(sql)
+            .fetch_all(db)
+            .await?;
+        rows.iter()
+            .map(user_from_row)
+            .collect::<Result<Vec<_>, _>>()
+            .map(Json)
+    })
 }
 
 pub async fn create_user(
@@ -37,23 +37,26 @@ pub async fn create_user(
     validate_username(&input.username)?;
     validate_password(&input.password)?;
     let password_hash = hash_password(&input.password).map_err(ApiError::internal)?;
-    let row = sqlx::query(
-        "insert into users (username, lower_username, password_hash, role) values ($1,$2,$3,$4) returning id, username, role, created_at, disabled_at, password_change_required",
-    )
-    .bind(&input.username)
-    .bind(input.username.to_lowercase())
-    .bind(password_hash)
-    .bind(input.role.as_str())
-    .fetch_one(&state.pool)
-    .await
-    .map_err(|err| {
-        if err.to_string().contains("duplicate key") {
-            ApiError::conflict("A user with that name already exists")
-        } else {
-            ApiError::from(err)
-        }
+    let lower_username = input.username.to_lowercase();
+    let role = input.role.as_str();
+    let user = crate::dbx!(&state.pool, "insert into users (id, username, lower_username, password_hash, role) values ($1,$2,$3,$4,$5) returning id, username, role, created_at, disabled_at, password_change_required", (sql, db) => async move {
+        let row = sqlx::query(sql)
+            .bind(Uuid::new_v4())
+            .bind(&input.username)
+            .bind(&lower_username)
+            .bind(&password_hash)
+            .bind(role)
+            .fetch_one(db)
+            .await
+            .map_err(|err| {
+                if err.to_string().contains("duplicate key") || err.to_string().contains("UNIQUE constraint") {
+                    ApiError::conflict("A user with that name already exists")
+                } else {
+                    ApiError::from(err)
+                }
+            })?;
+        user_from_row(&row)
     })?;
-    let user = user_from_row(&row)?;
     audit(
         &state,
         Some(auth.user.id),
@@ -66,21 +69,24 @@ pub async fn create_user(
 }
 
 async fn count_active_admins(state: &AppState) -> ApiResult<i64> {
-    Ok(sqlx::query(
-        "select count(*)::bigint as count from users where role = 'admin' and disabled_at is null",
-    )
-    .fetch_one(&state.pool)
-    .await?
-    .get("count"))
+    crate::dbx!(&state.pool, "select count(*) as count from users where role = 'admin' and disabled_at is null", (sql, db) => async move {
+        sqlx::query(sql)
+            .fetch_one(db)
+            .await
+            .map(|row| row.get::<i64, _>("count"))
+    })
+    .map_err(ApiError::from)
 }
 
 async fn load_user(state: &AppState, id: Uuid) -> ApiResult<(User, String)> {
-    let row = sqlx::query("select id, username, role, created_at, disabled_at, password_change_required, password_hash from users where id = $1")
-        .bind(id)
-        .fetch_optional(&state.pool)
-        .await?
-        .ok_or_else(|| ApiError::not_found("User"))?;
-    Ok((user_from_row(&row)?, row.get("password_hash")))
+    crate::dbx!(&state.pool, "select id, username, role, created_at, disabled_at, password_change_required, password_hash from users where id = $1", (sql, db) => async move {
+        let row = sqlx::query(sql)
+            .bind(id)
+            .fetch_optional(db)
+            .await?
+            .ok_or_else(|| ApiError::not_found("User"))?;
+        Ok::<_, ApiError>((user_from_row(&row)?, row.get("password_hash")))
+    })
 }
 
 pub async fn update_user(
@@ -108,16 +114,16 @@ pub async fn update_user(
         }
         None => current_hash,
     };
-    let row = sqlx::query(
-        "update users set password_hash=$2, role=$3, disabled_at=case when $4 then coalesce(disabled_at, now()) else null end, updated_at=now() where id=$1 returning id, username, role, created_at, disabled_at, password_change_required",
-    )
-    .bind(id)
-    .bind(password_hash)
-    .bind(role.as_str())
-    .bind(disabled)
-    .fetch_one(&state.pool)
-    .await?;
-    let updated = user_from_row(&row)?;
+    let updated = crate::dbx!(&state.pool, "update users set password_hash=$2, role=$3, disabled_at=case when $4 then coalesce(disabled_at, now()) else null end, updated_at=now() where id=$1 returning id, username, role, created_at, disabled_at, password_change_required", (sql, db) => async move {
+        let row = sqlx::query(sql)
+            .bind(id)
+            .bind(password_hash)
+            .bind(role.as_str())
+            .bind(disabled)
+            .fetch_one(db)
+            .await?;
+        user_from_row(&row)
+    })?;
     audit(
         &state,
         Some(auth.user.id),
@@ -146,10 +152,13 @@ pub async fn delete_user(
             "The last administrator cannot be deleted",
         ));
     }
-    sqlx::query("delete from users where id = $1")
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
+    crate::dbx!(&state.pool, "delete from users where id = $1", (sql, db) => async move {
+        sqlx::query(sql)
+            .bind(id)
+            .execute(db)
+            .await?;
+        Ok::<_, ApiError>(())
+    })?;
     audit(
         &state,
         Some(auth.user.id),
@@ -167,10 +176,13 @@ pub async fn revoke_user_sessions(
     Path(id): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     require_admin(&auth)?;
-    sqlx::query("update sessions set revoked_at = now() where user_id = $1 and revoked_at is null")
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
+    crate::dbx!(&state.pool, "update sessions set revoked_at = now() where user_id = $1 and revoked_at is null", (sql, db) => async move {
+        sqlx::query(sql)
+            .bind(id)
+            .execute(db)
+            .await?;
+        Ok::<_, ApiError>(())
+    })?;
     audit(
         &state,
         Some(auth.user.id),

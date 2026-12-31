@@ -4,7 +4,7 @@ use serde_json::Value;
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::error::ApiResult;
+use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
 #[derive(Clone, Debug, Serialize)]
@@ -25,17 +25,19 @@ pub async fn record_event(
     aggregate_id: Option<&str>,
     payload: Value,
 ) -> ApiResult<i64> {
-    let row = sqlx::query(
-        "insert into events (user_id, aggregate, aggregate_id, payload) values ($1,$2,$3,$4) returning id, created_at",
-    )
-    .bind(user_id)
-    .bind(aggregate)
-    .bind(aggregate_id)
-    .bind(payload.clone())
-    .fetch_one(&state.pool)
-    .await?;
-    let revision: i64 = row.get("id");
-    let created_at: DateTime<Utc> = row.get("created_at");
+    let insert_payload = payload.clone();
+    let (revision, created_at) = crate::dbx!(&state.pool, "insert into events (user_id, aggregate, aggregate_id, payload) values ($1,$2,$3,$4) returning id, created_at", (sql, db) => async move {
+        let row = sqlx::query(sql)
+            .bind(user_id)
+            .bind(aggregate)
+            .bind(aggregate_id)
+            .bind(insert_payload)
+            .fetch_one(db)
+            .await?;
+        let revision: i64 = row.get("id");
+        let created_at: DateTime<Utc> = row.get("created_at");
+        Ok::<_, ApiError>((revision, created_at))
+    })?;
     let _ = state.events.send(EventMessage {
         revision,
         user_id,

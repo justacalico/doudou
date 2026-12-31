@@ -20,10 +20,13 @@ use crate::models::{
 use crate::state::AppState;
 
 async fn users_count(state: &AppState) -> ApiResult<i64> {
-    Ok(sqlx::query("select count(*)::bigint as count from users")
-        .fetch_one(&state.pool)
-        .await?
-        .get("count"))
+    crate::dbx!(&state.pool, "select count(*) as count from users", (sql, db) => async move {
+        sqlx::query(sql)
+            .fetch_one(db)
+            .await
+            .map(|row| row.get::<i64, _>("count"))
+    })
+    .map_err(ApiError::from)
 }
 
 async fn latest_version(state: &AppState) -> Option<String> {
@@ -89,14 +92,16 @@ pub async fn meta(State(state): State<AppState>) -> ApiResult<Json<MetaResponse>
 
 pub async fn settings(State(state): State<AppState>, auth: AuthUser) -> ApiResult<Json<Value>> {
     require_admin(&auth)?;
-    let rows = sqlx::query("select key, value from server_settings order by key")
-        .fetch_all(&state.pool)
-        .await?;
-    let mut out = serde_json::Map::new();
-    for row in rows {
-        out.insert(row.get("key"), row.get("value"));
-    }
-    Ok(Json(Value::Object(out)))
+    crate::dbx!(&state.pool, "select key, value from server_settings order by key", (sql, db) => async move {
+        let rows = sqlx::query(sql)
+            .fetch_all(db)
+            .await?;
+        let mut out = serde_json::Map::new();
+        for row in rows {
+            out.insert(row.get("key"), row.get("value"));
+        }
+        Ok::<_, ApiError>(Json(Value::Object(out)))
+    })
 }
 
 pub async fn patch_settings(
@@ -109,14 +114,15 @@ pub async fn patch_settings(
         if key.len() > 100 || key.trim().is_empty() {
             return Err(ApiError::bad_request("Invalid server setting key"));
         }
-        sqlx::query(
-            "insert into server_settings (key, value, updated_by) values ($1,$2,$3) on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()",
-        )
-        .bind(&key)
-        .bind(&value)
-        .bind(auth.user.id)
-        .execute(&state.pool)
-        .await?;
+        crate::dbx!(&state.pool, "insert into server_settings (key, value, updated_by) values ($1,$2,$3) on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()", (sql, db) => async move {
+            sqlx::query(sql)
+                .bind(&key)
+                .bind(&value)
+                .bind(auth.user.id)
+                .execute(db)
+                .await?;
+            Ok::<_, ApiError>(())
+        })?;
     }
     audit(
         &state,
@@ -142,30 +148,35 @@ pub async fn audit_log(
     auth: AuthUser,
 ) -> ApiResult<Json<Vec<AuditEntry>>> {
     require_admin(&auth)?;
-    let rows = sqlx::query("select * from audit_log order by created_at desc limit 500")
-        .fetch_all(&state.pool)
-        .await?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(AuditEntry {
-            id: row.get("id"),
-            actor_id: row.get("actor_id"),
-            action: row.get("action"),
-            target: row.get("target"),
-            details: row.get("details"),
-            created_at: row.get("created_at"),
-        });
-    }
-    Ok(Json(out))
+    crate::dbx!(&state.pool, "select * from audit_log order by created_at desc limit 500", (sql, db) => async move {
+        let rows = sqlx::query(sql)
+            .fetch_all(db)
+            .await?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(AuditEntry {
+                id: row.get("id"),
+                actor_id: row.get("actor_id"),
+                action: row.get("action"),
+                target: row.get("target"),
+                details: row.get("details"),
+                created_at: row.get("created_at"),
+            });
+        }
+        Ok::<_, ApiError>(Json(out))
+    })
 }
 
 async fn table_json(state: &AppState, query: &str) -> ApiResult<Value> {
-    let row = sqlx::query(&format!(
-        "select coalesce(json_agg(row_to_json(x)), '[]'::json) as value from ({query}) x"
-    ))
-    .fetch_one(&state.pool)
-    .await?;
-    Ok(row.get("value"))
+    crate::dbx!(&state.pool, query, (sql, db) => async move {
+        let rows = sqlx::query(sql)
+            .fetch_all(db)
+            .await?;
+        Ok::<_, ApiError>(Value::Array(
+            rows.iter().map(crate::db::row_to_json).collect(),
+        ))
+    })
+    .map_err(ApiError::from)
 }
 
 pub async fn backup(State(state): State<AppState>, auth: AuthUser) -> ApiResult<Json<Value>> {
@@ -215,9 +226,19 @@ async fn import_backend(
     requested: Option<Uuid>,
     backend_type: Option<&str>,
 ) -> ApiResult<Uuid> {
-    let rows = sqlx::query("select id, kind from backends where enabled order by created_at")
-        .fetch_all(&state.pool)
-        .await?;
+    let rows = crate::dbx!(&state.pool, "select id, kind from backends where enabled order by created_at", (sql, db) => async move {
+        let rows = sqlx::query(sql)
+            .fetch_all(db)
+            .await?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push((
+                row.get::<uuid::Uuid, _>("id"),
+                row.get::<String, _>("kind"),
+            ));
+        }
+        Ok::<_, ApiError>(out)
+    })?;
     if let Some(requested) = requested {
         return Ok(requested);
     }
@@ -227,14 +248,13 @@ async fn import_backend(
         Some("plex") => "plex",
         _ => "youtube_music",
     };
-    for row in &rows {
-        let kind: String = row.get("kind");
+    for (id, kind) in &rows {
         if kind == normalized {
-            return Ok(row.get("id"));
+            return Ok(*id);
         }
     }
     rows.first()
-        .map(|row| row.get("id"))
+        .map(|(id, _)| *id)
         .ok_or_else(|| ApiError::conflict("Create a backend before importing legacy data"))
 }
 
@@ -413,13 +433,16 @@ pub async fn import_hmb(
     }
 
     report.messages.push("Cache and downloaded file metadata were not imported because they are rebuildable or device-owned".into());
-    sqlx::query(
-        "insert into import_reports (actor_id, source_format, report) values ($1,'hmb',$2)",
-    )
-    .bind(auth.user.id)
-    .bind(serde_json::to_value(&report).unwrap_or_else(|_| serde_json::json!({})))
-    .execute(&state.pool)
-    .await?;
+    let report_json = serde_json::to_value(&report).unwrap_or_else(|_| serde_json::json!({}));
+    crate::dbx!(&state.pool, "insert into import_reports (id, actor_id, source_format, report) values ($1,$2,'hmb',$3)", (sql, db) => async move {
+        sqlx::query(sql)
+            .bind(uuid::Uuid::new_v4())
+            .bind(auth.user.id)
+            .bind(report_json)
+            .execute(db)
+            .await?;
+        Ok::<_, ApiError>(())
+    })?;
     audit(
         &state,
         Some(auth.user.id),

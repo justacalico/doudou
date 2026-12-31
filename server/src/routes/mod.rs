@@ -16,10 +16,13 @@ use crate::state::AppState;
 async fn health(
     axum::extract::State(state): axum::extract::State<AppState>,
 ) -> Result<axum::Json<serde_json::Value>, axum::http::StatusCode> {
-    sqlx::query("select 1")
-        .execute(&state.pool)
-        .await
-        .map_err(|_| axum::http::StatusCode::SERVICE_UNAVAILABLE)?;
+    crate::dbx!(&state.pool, "select 1", (sql, db) => async move {
+        sqlx::query(sql)
+            .execute(db)
+            .await
+            .map(|_| ())
+    })
+    .map_err(|_| axum::http::StatusCode::SERVICE_UNAVAILABLE)?;
     Ok(axum::Json(serde_json::json!({"status":"ok"})))
 }
 
