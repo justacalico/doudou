@@ -4,6 +4,30 @@ All notable changes to Doudou are recorded here. This file consolidates the
 previously per-version files that lived under `changelog/`.
 
 - - -
+## v24.2.0 - 2026-12-31
+#### Features
+- 备份导入支持分块上传并移除大小限制 - (db1c3d0) - HttpAnimations
+- 备份导入限定到单一账户且服务器后端仅限 YouTube Music - (d2b8e93) - HttpAnimations
+- 新增 Doudou 服务器管理设置分区 - (2f8093c) - HttpAnimations
+- 备份中排除 Doudou 服务器的本地缓存 - (9081f76) - HttpAnimations
+- 支持 DOUDOU_RESET_DB 重置 sqlite 数据库 - (b1fc82c) - HttpAnimations
+- 服务器不可用时禁用依赖页面 - (9484764) - HttpAnimations
+- 服务器支持 SQLite 并以其为默认数据库 - (a16b23c) - HttpAnimations
+- 保存前验证 Doudou 服务器凭据 - (ca7df77) - HttpAnimations
+- 提取登录或初始设置逻辑并添加 Doudou 凭据验证 - (48fc11f) - HttpAnimations
+- 添加首次登录密码重置 - (60bd272) - HttpAnimations
+- 完成 Rust 客户端服务器拆分 - (92d56cd) - HttpAnimations
+- 增加 Rust 服务端和客户端集成 - (ecdcf16) - HttpAnimations
+#### Bug Fixes
+- 修复 Doudou 服务器下专辑与歌单曲目空白 - (6a7fb69) - HttpAnimations
+- 修复大体积 hmb 备份导入失败并大幅加速导入 - (8b96302) - HttpAnimations
+- 修复 HTTPS 条目无法连接纯 HTTP 服务器 - (135516c) - HttpAnimations
+- 添加 Doudou 服务器时默认使用 HTTP - (0bdae30) - HttpAnimations
+- 修复 Linux 插件编译警告 - (6c47841) - HttpAnimations
+- 修复服务端测试环境 - (d13f47c) - HttpAnimations
+
+- - -
+
 ## v24.1.0 - 2026-12-29
 #### Fixes
 - Album and playlist pages on Doudou servers no longer show blank tracks: YouTube Music track objects were being re-parsed as raw maps, which emptied every field.
