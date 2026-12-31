@@ -112,9 +112,42 @@ void main() {
     await fillAndSubmit(tester);
 
     expect(verified, isTrue);
-    expect(verifiedUrl, 'https://doudou.example');
+    expect(verifiedUrl, 'http://doudou.example');
     expect(controller().servers.where((s) => s.type == ServerType.doudou),
         hasLength(1));
+  });
+
+  testWidgets('defaults doudou servers to plain http', (tester) async {
+    useWideSurface(tester);
+    String? verifiedUrl;
+    await tester.pumpWidget(_wrap(AddServerDialog(
+      serverType: ServerType.doudou,
+      credentialVerifier: (
+          {required baseUrl, required username, required password}) async {
+        verifiedUrl = baseUrl;
+      },
+    )));
+    await flush(tester);
+
+    await fillAndSubmit(tester, url: '127.0.0.1:8461');
+
+    expect(verifiedUrl, 'http://127.0.0.1:8461');
+  });
+
+  testWidgets('keeps https as the default for other server types',
+      (tester) async {
+    useWideSurface(tester);
+    await tester.pumpWidget(_wrap(const AddServerDialog(
+      serverType: ServerType.subsonic,
+    )));
+    await flush(tester);
+
+    await fillAndSubmit(tester);
+
+    final saved =
+        controller().servers.where((s) => s.type == ServerType.subsonic);
+    expect(saved, hasLength(1));
+    expect(saved.first.serverUrl, 'https://doudou.example');
   });
 
   testWidgets('rejects invalid credentials and keeps the server unsaved',

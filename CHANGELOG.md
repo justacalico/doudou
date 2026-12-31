@@ -6,6 +6,7 @@ previously per-version files that lived under `changelog/`.
 - - -
 ## v24.1.0 - 2026-12-29
 #### Fixes
+- Adding a Doudou server now defaults to plain HTTP instead of HTTPS, matching what the server speaks. Previously a fresh manual entry silently used HTTPS and every request then failed with a TLS handshake error. LAN discovery already used HTTP.
 - The Add server picker now lists Doudou server first instead of last.
 - Fixed the sync error storm after logging in to a Doudou server. When the server is unreachable the event stream now reconnects with exponential backoff instead of every five seconds, repeated library sync failures back off up to a minute, only the first failure of each streak is logged instead of spamming the console, and orphaned event stream subscriptions can no longer multiply reconnect loops. Connection failures also include the underlying cause (for example "Connection refused") instead of a bare "Server request failed".
 - Adding or editing a Doudou server now verifies the username and password against the server before saving, so a typo no longer saves a broken server. When the server has no owner account yet, the first-run setup is used for verification instead of login.
