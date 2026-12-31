@@ -22,10 +22,13 @@ use crate::state::AppState;
 pub async fn setup_status(
     axum::extract::State(state): axum::extract::State<AppState>,
 ) -> ApiResult<Json<SetupStatus>> {
-    let count: i64 = sqlx::query("select count(*)::bigint as count from users")
-        .fetch_one(&state.pool)
-        .await?
-        .get("count");
+    let count: i64 = crate::dbx!(&state.pool, "select cast(count(*) as bigint) as count from users", (sql, db) => async move {
+        sqlx::query(sql)
+            .fetch_one(db)
+            .await?
+            .try_get("count")
+            .map_err(ApiError::from)
+    })?;
     Ok(Json(SetupStatus {
         required: count == 0,
     }))
@@ -37,28 +40,34 @@ pub async fn setup(
 ) -> ApiResult<(StatusCode, Json<LoginResponse>)> {
     validate_username(&input.username)?;
     validate_password(&input.password)?;
-    let mut tx = state.pool.begin().await?;
-    sqlx::query("select pg_advisory_xact_lock(8461)")
-        .execute(&mut *tx)
-        .await?;
-    let count: i64 = sqlx::query("select count(*)::bigint as count from users")
-        .fetch_one(&mut *tx)
-        .await?
-        .get("count");
-    if count != 0 {
-        return Err(ApiError::conflict("Initial setup is already complete"));
-    }
     let password_hash = hash_password(&input.password).map_err(ApiError::internal)?;
-    let row = sqlx::query(
-        "insert into users (username, lower_username, password_hash, role) values ($1,$2,$3,'admin') returning id, username, role, created_at, disabled_at, password_change_required",
-    )
-    .bind(&input.username)
-    .bind(input.username.to_lowercase())
-    .bind(password_hash)
-    .fetch_one(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    let user = user_from_row(&row)?;
+    let lower_username = input.username.to_lowercase();
+    let user = crate::dbx!(&state.pool, "select pg_advisory_xact_lock(8461)", (sql, db, tr, begin_stmt) => async move {
+        let mut tx = db.begin_with(begin_stmt).await?;
+        sqlx::query(sql).execute(&mut *tx).await?;
+        let count: i64 = sqlx::query_scalar("select count(*) from users")
+            .fetch_one(&mut *tx)
+            .await?;
+        if count != 0 {
+            return Err(ApiError::conflict("Initial setup is already complete"));
+        }
+        let user_id = Uuid::new_v4();
+        let insert_user = tr("insert into users (id, username, lower_username, password_hash, role) values ($1,$2,$3,$4,'admin')");
+        sqlx::query(insert_user.as_ref())
+            .bind(user_id)
+            .bind(&input.username)
+            .bind(&lower_username)
+            .bind(&password_hash)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        let user_row_sql = tr("select id, username, role, created_at, disabled_at, password_change_required from users where id = $1");
+        let row = sqlx::query(user_row_sql.as_ref())
+            .bind(user_id)
+            .fetch_one(db)
+            .await?;
+        user_from_row(&row)
+    })?;
     let (token, expires_at, _) = create_session(&state, user.id, Some("initial setup")).await?;
     audit(
         &state,
@@ -92,18 +101,23 @@ pub async fn login(
             "Too many login attempts",
         ));
     }
-    let row = sqlx::query(
-        "select id, username, role, created_at, disabled_at, password_change_required, password_hash from users where lower_username = $1",
-    )
-    .bind(input.username.to_lowercase())
-    .fetch_optional(&state.pool)
-    .await?;
-    let Some(row) = row else {
+    let lower_username = input.username.to_lowercase();
+    let row = crate::dbx!(&state.pool, "select id, username, role, created_at, disabled_at, password_change_required, password_hash from users where lower_username = $1", (sql, db) => async move {
+        sqlx::query(sql)
+            .bind(&lower_username)
+            .fetch_optional(db)
+            .await?
+            .map(|row| {
+                let user = user_from_row(&row)?;
+                let password_hash: String = row.get("password_hash");
+                Ok::<_, ApiError>((user, password_hash))
+            })
+            .transpose()
+    })?;
+    let Some((user, password_hash)) = row else {
         record_failed_login(&state, &rate_key);
         return Err(ApiError::unauthorized());
     };
-    let user = user_from_row(&row)?;
-    let password_hash: String = row.get("password_hash");
     if user.disabled_at.is_some() || !verify_password(&input.password, &password_hash) {
         record_failed_login(&state, &rate_key);
         return Err(ApiError::unauthorized());
@@ -129,29 +143,33 @@ pub async fn change_password(
             "The new password must be different from the current password",
         ));
     }
-    let row = sqlx::query("select password_hash from users where id = $1")
-        .bind(auth.user.id)
-        .fetch_one(&state.pool)
-        .await?;
-    let password_hash: String = row.get("password_hash");
+    let password_hash: String = crate::dbx!(&state.pool, "select password_hash from users where id = $1", (sql, db) => async move {
+        sqlx::query(sql)
+            .bind(auth.user.id)
+            .fetch_one(db)
+            .await
+            .map(|row| row.get("password_hash"))
+    })?;
     if !verify_password(&input.current_password, &password_hash) {
         return Err(ApiError::unauthorized());
     }
     let new_hash = hash_password(&input.new_password).map_err(ApiError::internal)?;
-    sqlx::query(
-        "update users set password_hash=$2, password_change_required=false, updated_at=now() where id=$1",
-    )
-    .bind(auth.user.id)
-    .bind(new_hash)
-    .execute(&state.pool)
-    .await?;
-    sqlx::query(
-        "update sessions set revoked_at = now() where user_id = $1 and id != $2 and revoked_at is null",
-    )
-    .bind(auth.user.id)
-    .bind(auth.session_id)
-    .execute(&state.pool)
-    .await?;
+    crate::dbx!(&state.pool, "update users set password_hash=$2, password_change_required=false, updated_at=now() where id=$1", (sql, db) => async move {
+        sqlx::query(sql)
+            .bind(auth.user.id)
+            .bind(new_hash)
+            .execute(db)
+            .await?;
+        Ok::<_, ApiError>(())
+    })?;
+    crate::dbx!(&state.pool, "update sessions set revoked_at = now() where user_id = $1 and id != $2 and revoked_at is null", (sql, db) => async move {
+        sqlx::query(sql)
+            .bind(auth.user.id)
+            .bind(auth.session_id)
+            .execute(db)
+            .await?;
+        Ok::<_, ApiError>(())
+    })?;
     audit(
         &state,
         Some(auth.user.id),
@@ -179,26 +197,28 @@ pub async fn sessions(
     axum::extract::State(state): axum::extract::State<AppState>,
     auth: AuthUser,
 ) -> ApiResult<Json<Vec<SessionEntry>>> {
-    let rows = sqlx::query(
-        "select id, user_id, device_name, created_at, expires_at, last_seen_at, host(last_ip) as last_ip from sessions where user_id = $1 and revoked_at is null and expires_at > now() order by created_at desc",
-    )
-    .bind(auth.user.id)
-    .fetch_all(&state.pool)
-    .await?;
-    let mut out = Vec::new();
-    for row in rows {
-        let id: Uuid = row.try_get("id").map_err(ApiError::from)?;
-        out.push(SessionEntry {
-            id,
-            user_id: row.try_get("user_id").map_err(ApiError::from)?,
-            device_name: row.try_get("device_name").map_err(ApiError::from)?,
-            created_at: row.try_get("created_at").map_err(ApiError::from)?,
-            expires_at: row.try_get("expires_at").map_err(ApiError::from)?,
-            last_seen_at: row.try_get("last_seen_at").map_err(ApiError::from)?,
-            last_ip: row.try_get("last_ip").map_err(ApiError::from)?,
-            current: id == auth.session_id,
-        });
-    }
+    let current_session = auth.session_id;
+    let out = crate::dbx!(&state.pool, "select id, user_id, device_name, created_at, expires_at, last_seen_at, host(last_ip) as last_ip from sessions where user_id = $1 and revoked_at is null and expires_at > now() order by created_at desc", (sql, db) => async move {
+        let rows = sqlx::query(sql)
+            .bind(auth.user.id)
+            .fetch_all(db)
+            .await?;
+        let mut out = Vec::new();
+        for row in rows {
+            let id: Uuid = row.try_get("id").map_err(ApiError::from)?;
+            out.push(SessionEntry {
+                id,
+                user_id: row.try_get("user_id").map_err(ApiError::from)?,
+                device_name: row.try_get("device_name").map_err(ApiError::from)?,
+                created_at: row.try_get("created_at").map_err(ApiError::from)?,
+                expires_at: row.try_get("expires_at").map_err(ApiError::from)?,
+                last_seen_at: row.try_get("last_seen_at").map_err(ApiError::from)?,
+                last_ip: row.try_get("last_ip").map_err(ApiError::from)?,
+                current: id == current_session,
+            });
+        }
+        Ok::<_, ApiError>(out)
+    })?;
     Ok(Json(out))
 }
 
@@ -207,14 +227,15 @@ pub async fn revoke_own_session(
     auth: AuthUser,
     axum::extract::Path(id): axum::extract::Path<Uuid>,
 ) -> ApiResult<StatusCode> {
-    let result = sqlx::query(
-        "update sessions set revoked_at = now() where id = $1 and user_id = $2 and revoked_at is null",
-    )
-    .bind(id)
-    .bind(auth.user.id)
-    .execute(&state.pool)
-    .await?;
-    if result.rows_affected() == 0 {
+    let affected = crate::dbx!(&state.pool, "update sessions set revoked_at = now() where id = $1 and user_id = $2 and revoked_at is null", (sql, db) => async move {
+        sqlx::query(sql)
+            .bind(id)
+            .bind(auth.user.id)
+            .execute(db)
+            .await
+            .map(|result| result.rows_affected())
+    })?;
+    if affected == 0 {
         return Err(ApiError::not_found("Session"));
     }
     audit(

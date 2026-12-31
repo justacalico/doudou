@@ -329,27 +329,19 @@ pub async fn download_summary(
     auth: AuthUser,
     Query(query): Query<DownloadQuery>,
 ) -> ApiResult<Json<DownloadSummary>> {
-    let row = if let Some(device_id) = query.device_id.as_deref() {
-        sqlx::query(
-            "select count(*)::bigint as total_records, count(*) filter (where state = 'complete')::bigint as complete_records, count(*) filter (where state = 'missing')::bigint as missing_records, coalesce(sum(file_size), 0)::bigint as total_bytes from download_records where user_id = $1 and device_id = $2",
-        )
-        .bind(auth.user.id)
-        .bind(device_id)
-        .fetch_one(&state.pool)
-        .await?
-    } else {
-        sqlx::query(
-            "select count(*)::bigint as total_records, count(*) filter (where state = 'complete')::bigint as complete_records, count(*) filter (where state = 'missing')::bigint as missing_records, coalesce(sum(file_size), 0)::bigint as total_bytes from download_records where user_id = $1",
-        )
-        .bind(auth.user.id)
-        .fetch_one(&state.pool)
-        .await?
-    };
-    Ok(Json(DownloadSummary {
-        device_id: query.device_id,
-        total_records: row.try_get("total_records").map_err(ApiError::from)?,
-        complete_records: row.try_get("complete_records").map_err(ApiError::from)?,
-        missing_records: row.try_get("missing_records").map_err(ApiError::from)?,
-        total_bytes: row.try_get("total_bytes").map_err(ApiError::from)?,
-    }))
+    let device_id = query.device_id.clone();
+    crate::dbx!(&state.pool, "select count(*) as total_records, count(*) filter (where state = 'complete') as complete_records, count(*) filter (where state = 'missing') as missing_records, cast(coalesce(sum(file_size), 0) as bigint) as total_bytes from download_records where user_id = $1 and ($2 is null or device_id = $2)", (sql, db) => async move {
+        let row = sqlx::query(sql)
+            .bind(auth.user.id)
+            .bind(&device_id)
+            .fetch_one(db)
+            .await?;
+        Ok::<_, ApiError>(Json(DownloadSummary {
+            device_id: query.device_id.clone(),
+            total_records: row.try_get("total_records").map_err(ApiError::from)?,
+            complete_records: row.try_get("complete_records").map_err(ApiError::from)?,
+            missing_records: row.try_get("missing_records").map_err(ApiError::from)?,
+            total_bytes: row.try_get("total_bytes").map_err(ApiError::from)?,
+        }))
+    })
 }

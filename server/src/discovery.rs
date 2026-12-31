@@ -29,11 +29,13 @@ pub fn parse_response(bytes: &[u8]) -> Option<DiscoveryResponse> {
 }
 
 async fn authentication_configured(state: &AppState) -> bool {
-    sqlx::query("select count(*)::bigint as count from users")
-        .fetch_one(&state.pool)
-        .await
-        .map(|row| row.get::<i64, _>("count") > 0)
-        .unwrap_or(false)
+    crate::dbx!(&state.pool, "select count(*) as count from users", (sql, db) => async move {
+        sqlx::query(sql)
+            .fetch_one(db)
+            .await
+            .map(|row| row.get::<i64, _>("count") > 0)
+    })
+    .unwrap_or(false)
 }
 
 pub async fn serve(state: AppState) -> anyhow::Result<()> {

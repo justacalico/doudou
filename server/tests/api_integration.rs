@@ -12,21 +12,37 @@ use serde_json::json;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-async fn test_database_url() -> Option<String> {
-    std::env::var("TEST_DATABASE_URL")
-        .ok()
-        .filter(|v| !v.is_empty())
+struct TestDatabase {
+    url: String,
+    _dir: Option<tempfile::TempDir>,
 }
 
-async fn reset_database(pool: &sqlx::PgPool) {
-    sqlx::query("drop schema public cascade")
-        .execute(pool)
-        .await
-        .unwrap();
-    sqlx::query("create schema public")
-        .execute(pool)
-        .await
-        .unwrap();
+async fn test_database() -> TestDatabase {
+    if let Some(url) = std::env::var("TEST_DATABASE_URL")
+        .ok()
+        .filter(|v| !v.is_empty())
+    {
+        return TestDatabase { url, _dir: None };
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test.db");
+    TestDatabase {
+        url: format!("sqlite:{}", path.display()),
+        _dir: Some(dir),
+    }
+}
+
+async fn reset_database(pool: &doudou_server::db::DbPool) {
+    if let doudou_server::db::DbPool::Postgres(pg) = pool {
+        sqlx::query("drop schema public cascade")
+            .execute(pg)
+            .await
+            .unwrap();
+        sqlx::query("create schema public")
+            .execute(pg)
+            .await
+            .unwrap();
+    }
 }
 
 static DATABASE_TEST_LOCK: Mutex<()> = Mutex::const_new(());
@@ -43,7 +59,7 @@ async fn spawn_server(database_url: &str) -> TestServer {
     spawn_server_with_pool(pool).await
 }
 
-async fn spawn_server_with_pool(pool: sqlx::PgPool) -> TestServer {
+async fn spawn_server_with_pool(pool: doudou_server::db::DbPool) -> TestServer {
     let mut config = Config::from_env().unwrap();
     config.listen_addr = "127.0.0.1:0".parse().unwrap();
     config.update_command = Some("/bin/true".into());
@@ -207,9 +223,11 @@ fn media(backend_id: Uuid, item: &str) -> serde_json::Value {
 }
 
 async fn verify_migration_backup_handling(database_url: &str) {
-    let pool = connect(database_url).await.unwrap();
-    reset_database(&pool).await;
-    drop(pool);
+    if database_url.starts_with("postgres") {
+        let pool = connect(database_url).await.unwrap();
+        reset_database(&pool).await;
+        drop(pool);
+    }
 
     let dir = tempfile::tempdir().unwrap();
     let marker = dir.path().join("backup-runs");
@@ -238,33 +256,35 @@ async fn verify_migration_backup_handling(database_url: &str) {
         .unwrap();
     assert_eq!(std::fs::read_to_string(&marker).unwrap().lines().count(), 1);
 
-    sqlx::query(
-        "insert into _sqlx_migrations (version, description, success, checksum, execution_time) values (999, 'future migration', true, $1, 0)",
-    )
-    .bind(vec![0u8; 32])
-    .execute(&pool)
-    .await
+    doudou_server::dbx!(&pool, "insert into _sqlx_migrations (version, description, success, checksum, execution_time) values (999, 'future migration', true, $1, 0)", (sql, db) => async move {
+        sqlx::query(sql)
+            .bind(vec![0u8; 32])
+            .execute(db)
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    })
     .unwrap();
     connect_with_options(database_url, Some(&command))
         .await
         .unwrap_err();
     assert_eq!(std::fs::read_to_string(&marker).unwrap().lines().count(), 2);
 
-    let cleanup_pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(1)
-        .connect(database_url)
-        .await
-        .unwrap();
-    reset_database(&cleanup_pool).await;
+    if database_url.starts_with("postgres") {
+        let cleanup_pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect(database_url)
+            .await
+            .unwrap();
+        reset_database(&doudou_server::db::DbPool::Postgres(cleanup_pool)).await;
+    }
 }
 
 #[tokio::test]
 async fn first_run_owner_must_change_password_before_api_use() {
     let _database_guard = DATABASE_TEST_LOCK.lock().await;
-    let Some(database_url) = test_database_url().await else {
-        eprintln!("TEST_DATABASE_URL is not set; skipping integration test");
-        return;
-    };
+    let database = test_database().await;
+    let database_url = &database.url;
     let setup_pool = connect(&database_url).await.unwrap();
     reset_database(&setup_pool).await;
     drop(setup_pool);
@@ -382,12 +402,10 @@ async fn first_run_owner_must_change_password_before_api_use() {
 #[tokio::test]
 async fn semantic_api_enforces_roles_and_owns_library_state() {
     let _database_guard = DATABASE_TEST_LOCK.lock().await;
-    let Some(database_url) = test_database_url().await else {
-        eprintln!("TEST_DATABASE_URL is not set; skipping integration test");
-        return;
-    };
-    verify_migration_backup_handling(&database_url).await;
-    let server = spawn_server(&database_url).await;
+    let database = test_database().await;
+    verify_migration_backup_handling(&database.url).await;
+    let server_database = test_database().await;
+    let server = spawn_server(&server_database.url).await;
     let upstream = spawn_upstream().await;
     let http = client();
 

@@ -107,6 +107,7 @@ rust-server-test:
     - cd server
     - cargo fmt --check
     - cargo test --locked
+    - env -u TEST_DATABASE_URL cargo test --locked
 
 docker-server:
   stage: deploy
