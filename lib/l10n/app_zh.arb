@@ -610,6 +610,7 @@
   "noSongsInLibrary": "曲库中暂无歌曲",
   "oled": "OLED",
   "openGitlab": "打开 GitLab",
+  "licenses": "许可",
   "permissionDenied": "权限被拒绝",
   "pickDynamicColor": "选择动态颜色",
   "playAll": "全部播放",

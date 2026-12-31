@@ -1210,6 +1210,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get openGitlab => 'Открыть GitLab';
 
   @override
+  String get licenses => 'Лицензии';
+
+  @override
   String get upToDate => 'Всё актуально';
 
   @override

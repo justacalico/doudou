@@ -1203,6 +1203,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openGitlab => 'Open GitLab';
 
   @override
+  String get licenses => 'Licenses';
+
+  @override
   String get upToDate => 'You\'re up to date';
 
   @override
@@ -3072,6 +3075,9 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
 
   @override
   String get openGitlab => 'Open GitLab';
+
+  @override
+  String get licenses => 'Licences';
 
   @override
   String get upToDate => 'You\'re right, mate – you\'re up to date';

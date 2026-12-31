@@ -6,6 +6,7 @@ previously per-version files that lived under `changelog/`.
 - - -
 ## v24.2.0 - 2026-12-31
 #### Features
+- Added a licences row in App Info that opens the licence page for the app and bundled packages.
 - 备份导入支持分块上传并移除大小限制 - (db1c3d0) - HttpAnimations
 - 备份导入限定到单一账户且服务器后端仅限 YouTube Music - (d2b8e93) - HttpAnimations
 - 新增 Doudou 服务器管理设置分区 - (2f8093c) - HttpAnimations

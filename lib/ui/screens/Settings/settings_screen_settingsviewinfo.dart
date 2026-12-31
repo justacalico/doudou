@@ -58,6 +58,15 @@ mixin _SettingsViewInfoMixin on __SettingsViewStateBase {
         },
       ),
       _SettingsListTile(
+        leading: const Icon(Icons.description_outlined, size: 20),
+        title: context.l10n.licenses,
+        onTap: () => showLicensePage(
+          context: context,
+          applicationName: 'Doudou',
+          applicationVersion: settings.currentVersion,
+        ),
+      ),
+      _SettingsListTile(
         leading: const Icon(Icons.public, size: 20),
         title: context.l10n.openGitlab,
         subtitle: context.l10n.gitlabDes,

@@ -2327,6 +2327,12 @@ abstract class AppLocalizations {
   /// **'Open GitLab'**
   String get openGitlab;
 
+  /// No description provided for @licenses.
+  ///
+  /// In en_AU, this message translates to:
+  /// **'Licences'**
+  String get licenses;
+
   /// No description provided for @upToDate.
   ///
   /// In en_AU, this message translates to:
