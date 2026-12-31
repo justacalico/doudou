@@ -105,6 +105,7 @@ void main() {
           {required baseUrl, required username, required password}) async {
         verified = true;
         verifiedUrl = baseUrl;
+        return baseUrl;
       },
     )));
     await flush(tester);
@@ -125,6 +126,7 @@ void main() {
       credentialVerifier: (
           {required baseUrl, required username, required password}) async {
         verifiedUrl = baseUrl;
+        return baseUrl;
       },
     )));
     await flush(tester);
@@ -132,6 +134,26 @@ void main() {
     await fillAndSubmit(tester, url: '127.0.0.1:8461');
 
     expect(verifiedUrl, 'http://127.0.0.1:8461');
+  });
+
+  testWidgets('saves the corrected url returned by verification',
+      (tester) async {
+    useWideSurface(tester);
+    await tester.pumpWidget(_wrap(AddServerDialog(
+      serverType: ServerType.doudou,
+      credentialVerifier: (
+          {required baseUrl, required username, required password}) async {
+        return baseUrl.replaceFirst('https://', 'http://');
+      },
+    )));
+    await flush(tester);
+
+    await fillAndSubmit(tester);
+
+    final saved =
+        controller().servers.where((s) => s.type == ServerType.doudou);
+    expect(saved, hasLength(1));
+    expect(saved.first.serverUrl, 'http://doudou.example');
   });
 
   testWidgets('keeps https as the default for other server types',
@@ -200,6 +222,7 @@ void main() {
       credentialVerifier: (
           {required baseUrl, required username, required password}) async {
         verifyCalls++;
+        return baseUrl;
       },
     )));
     await flush(tester);

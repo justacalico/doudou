@@ -15,7 +15,7 @@ import '/ui/screens/Settings/settings_screen_controller.dart';
 import '/ui/widgets/common_dialog_widget.dart';
 import '/ui/widgets/tv_focus_highlight.dart';
 
-typedef DoudouCredentialVerifier = Future<void> Function({
+typedef DoudouCredentialVerifier = Future<String> Function({
   required String baseUrl,
   required String username,
   required String password,
@@ -187,8 +187,9 @@ class _AddServerDialogState extends State<AddServerDialog> {
     }
     setState(() => _verifying = true);
     final verifier = widget.credentialVerifier ?? verifyDoudouServerCredentials;
+    String effectiveUrl;
     try {
-      await verifier(
+      effectiveUrl = await verifier(
         baseUrl: serverUrl,
         username: username,
         password: password,
@@ -205,7 +206,7 @@ class _AddServerDialogState extends State<AddServerDialog> {
       return;
     }
     if (!mounted) return;
-    _save(controller, serverUrl);
+    _save(controller, effectiveUrl);
     Navigator.of(context).pop();
   }
 
@@ -483,8 +484,9 @@ class _TvAddServerWizardState extends State<_TvAddServerWizard> {
     }
     setState(() => _verifying = true);
     final verifier = widget.credentialVerifier ?? verifyDoudouServerCredentials;
+    String effectiveUrl;
     try {
-      await verifier(
+      effectiveUrl = await verifier(
         baseUrl: serverUrl,
         username: username,
         password: password,
@@ -501,7 +503,7 @@ class _TvAddServerWizardState extends State<_TvAddServerWizard> {
       return;
     }
     if (!mounted) return;
-    _saveTv(controller, serverUrl);
+    _saveTv(controller, effectiveUrl);
     Navigator.of(context).pop();
   }
 

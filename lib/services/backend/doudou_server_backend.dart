@@ -13,6 +13,7 @@ import '../doudou_api/doudou_api_client.dart';
 import '../doudou_api/models.dart';
 import '../doudou_api/token_store.dart';
 import '../doudou_auth_flow_service.dart';
+import '../../ui/screens/Settings/settings_screen_controller.dart';
 import 'backend_capabilities.dart';
 import 'doudou_youtube_catalog.dart';
 import 'youtube_music_backend.dart';
@@ -35,17 +36,19 @@ Future<LoginResult> doudouLoginOrSetup(
   }
 }
 
-Future<void> verifyDoudouServerCredentials({
+Future<String> verifyDoudouServerCredentials({
   required String baseUrl,
   required String username,
   required String password,
   DoudouApiClient? client,
 }) async {
+  final effectiveClient = client ?? DoudouApiClient(baseUrl: baseUrl);
   await doudouLoginOrSetup(
-    client ?? DoudouApiClient(baseUrl: baseUrl),
+    effectiveClient,
     username: username,
     password: password,
   );
+  return effectiveClient.baseUrl;
 }
 
 class DoudouServerBackend extends MusicBackend {
@@ -140,6 +143,20 @@ class DoudouServerBackend extends MusicBackend {
       );
     }
     await tokenStore.write(_sessionKey, result.token);
+    _persistCorrectedServerUrl();
+  }
+
+  void _persistCorrectedServerUrl() {
+    final stored = server.serverUrl ?? '';
+    if (stored.isEmpty ||
+        client.baseUrl == DoudouApiClient.normalizeBaseUrl(stored)) {
+      return;
+    }
+    if (!Get.isRegistered<SettingsScreenController>()) return;
+    Get.find<SettingsScreenController>().updateServer(
+      server.id,
+      serverUrl: client.baseUrl,
+    );
   }
 
   Future<T> _call<T>(Future<T> Function() action) async {

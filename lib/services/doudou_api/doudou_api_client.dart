@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 
@@ -31,7 +32,7 @@ class DoudouApiClient {
         dio = dio ??
             Dio(BaseOptions(connectTimeout: const Duration(seconds: 10)));
 
-  final String baseUrl;
+  String baseUrl;
   final Dio dio;
   String? token;
 
@@ -52,12 +53,15 @@ class DoudouApiClient {
           'Authorization': 'Bearer $token',
       });
 
-  Uri _uri(String path, [Map<String, dynamic>? query]) {
+  Uri _uri(String path, [Map<String, dynamic>? query]) =>
+      _uriWithBase(baseUrl, path, query);
+
+  Uri _uriWithBase(String base, String path, [Map<String, dynamic>? query]) {
     final parameters = <String, String>{};
     query?.forEach((key, value) {
       if (value != null) parameters[key] = value.toString();
     });
-    return Uri.parse('$baseUrl$path').replace(
+    return Uri.parse('$base$path').replace(
       queryParameters: parameters.isEmpty ? null : parameters,
     );
   }
@@ -75,8 +79,30 @@ class DoudouApiClient {
         options: _options.copyWith(method: method),
       );
     } on DioException catch (e) {
-      throw _apiException(e);
+      final fallback = _plainHttpFallbackBase(e);
+      if (fallback == null) throw _apiException(e);
+      try {
+        final response = await dio.request<T>(
+          _uriWithBase(fallback, path, query).toString(),
+          data: data,
+          options: _options.copyWith(method: method),
+        );
+        baseUrl = fallback;
+        return response;
+      } on DioException catch (retryError) {
+        final retryData = retryError.response?.data;
+        if (retryData is Map && retryData['error'] is Map) {
+          baseUrl = fallback;
+        }
+        throw _apiException(retryError);
+      }
     }
+  }
+
+  String? _plainHttpFallbackBase(DioException error) {
+    if (!baseUrl.startsWith('https://')) return null;
+    if (error.error is! HandshakeException) return null;
+    return 'http://${baseUrl.substring(8)}';
   }
 
   DoudouApiException _apiException(DioException error) {
