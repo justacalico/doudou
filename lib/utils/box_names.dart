@@ -63,3 +63,10 @@ String? builtinPlaylistSongsBoxName(int serverId, String playlistId) =>
       'SongDownloads' => songDownloadsBoxName(serverId),
       _ => null,
     };
+
+/// Whether a hive file in the db directory belongs to the given server's
+/// per-server boxes. The server id 0 legacy boxes have no suffix and are
+/// never matched, since only real servers (timestamp ids) use the suffix.
+bool hiveFileBelongsToServer(String fileName, int serverId) =>
+    fileName.endsWith('_s_$serverId.hive') ||
+    fileName.startsWith('s_${serverId}_playlist_songs_');
