@@ -56,7 +56,8 @@ class _AddServerDialogState extends State<AddServerDialog> {
       _protocol = 'https';
       existingUrl = existingUrl.substring(8);
     } else {
-      _protocol = 'https';
+      _protocol =
+          widget.serverType == ServerType.doudou ? 'http' : 'https';
     }
     _urlController = TextEditingController(text: existingUrl);
     _usernameController =
