@@ -4,6 +4,12 @@ All notable changes to Doudou are recorded here. This file consolidates the
 previously per-version files that lived under `changelog/`.
 
 - - -
+## v24.4.0 - 2027-01-01
+#### Features
+- 发布多平台服务器构件 - (d112cf8) - HttpAnimations
+
+- - -
+
 ## v24.3.0 - 2026-12-31
 #### Features
 - 添加应用内许可页面入口 - (dcb7eb5) - HttpAnimations
