@@ -473,11 +473,104 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
 
+  server-build:
+    name: Build doudou-server ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            os: ubuntu-latest
+            rust_target: x86_64-unknown-linux-gnu
+            exe_suffix: ""
+            packager: zip
+          - target: linux-aarch64
+            os: ubuntu-24.04-arm
+            rust_target: aarch64-unknown-linux-gnu
+            exe_suffix: ""
+            packager: zip
+          - target: windows-x86_64
+            os: windows-latest
+            rust_target: x86_64-pc-windows-msvc
+            exe_suffix: .exe
+            packager: 7z
+          - target: windows-aarch64
+            os: windows-11-arm
+            rust_target: aarch64-pc-windows-msvc
+            exe_suffix: .exe
+            packager: 7z
+          - target: macos-x86_64
+            os: macos-15-intel
+            rust_target: x86_64-apple-darwin
+            exe_suffix: ""
+            packager: zip
+          - target: macos-aarch64
+            os: macos-15
+            rust_target: aarch64-apple-darwin
+            exe_suffix: ""
+            packager: zip
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read server version
+        id: version
+        shell: bash
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' server/Cargo.toml | head -n1)
+          APP_VERSION=$(grep '^version: ' pubspec.yaml | sed 's/^version: //; s/+.*//')
+          TAG="${GITHUB_REF#refs/tags/}"
+          if [ -z "$VERSION" ] || [ "$VERSION" != "$APP_VERSION" ]; then
+            echo "server/Cargo.toml version $VERSION does not match pubspec version $APP_VERSION" >&2
+            exit 1
+          fi
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "tag $TAG does not match doudou-server version v$VERSION" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_date=$(date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Build server
+        shell: bash
+        run: cargo build --release --locked --target "${{ matrix.rust_target }}" --manifest-path server/Cargo.toml
+
+      - name: Package server
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_DATE: ${{ steps.version.outputs.build_date }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts .server-package
+          binary="server/target/${{ matrix.rust_target }}/release/doudou-server${{ matrix.exe_suffix }}"
+          test -f "$binary"
+          cp "$binary" ".server-package/doudou-server${{ matrix.exe_suffix }}"
+          artifact="doudou-server-${{ matrix.target }}-${VERSION}-${BUILD_DATE}.zip"
+          if [ "${{ matrix.packager }}" = "7z" ]; then
+            (cd .server-package && 7z a "../artifacts/$artifact" "doudou-server${{ matrix.exe_suffix }}" >/dev/null)
+          else
+            (cd .server-package && zip -q "../artifacts/$artifact" "doudou-server${{ matrix.exe_suffix }}")
+          fi
+
+      - name: Upload server artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: doudou-server-${{ matrix.target }}
+          path: artifacts/*
+          if-no-files-found: error
+
   release:
     name: Release
     runs-on: ubuntu-latest
-    needs: build
-    if: ${{ !cancelled() && contains(needs.build.result, 'success') }}
+    needs: [build, server-build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.server-build.result == 'success' }}
     permissions:
       contents: write
     outputs:

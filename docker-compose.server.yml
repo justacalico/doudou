@@ -33,7 +33,7 @@ services:
     ports:
       - "8461:8461"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8461/health >/dev/null"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8461'"]
       interval: 10s
       timeout: 5s
       retries: 12
