@@ -1,17 +1,24 @@
-FROM rust:bookworm AS build
+FROM rust:bookworm@sha256:09ae79af6464551505336fd6339fc5bfb5219bfac2ce6e744c4ddd11ab01ea6f AS build-amd64
 WORKDIR /src
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+    && rm -rf /var/lib/apt/lists/*
+RUN rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+ARG SERVER_TARGET=x86_64-unknown-linux-gnu
 COPY server/Cargo.toml server/Cargo.lock ./
 COPY server/src ./src
 COPY server/migrations ./migrations
-RUN cargo build --release --locked
+RUN cargo build --release --locked --target "$SERVER_TARGET" \
+    && cp "target/$SERVER_TARGET/release/doudou-server" /usr/local/bin/doudou-server
+RUN mkdir -p /var/lib/doudou
 
 FROM debian:bookworm-slim
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 --create-home doudou
-COPY --from=build /src/target/release/doudou-server /usr/local/bin/doudou-server
-USER doudou
+COPY --from=build-amd64 /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build-amd64 /usr/local/bin/doudou-server /usr/local/bin/doudou-server
+COPY --from=build-amd64 --chown=10001:10001 /var/lib/doudou /var/lib/doudou
+WORKDIR /var/lib/doudou
+USER 10001
 EXPOSE 8461
 ENV DOUDOU_HOST=0.0.0.0 \
     DOUDOU_PORT=8461

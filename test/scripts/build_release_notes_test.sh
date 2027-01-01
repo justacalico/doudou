@@ -31,6 +31,11 @@ grep -q '^- 修复更新检查' "$TMP/notes.md" || fail "first changelog entry m
 grep -q '^- 修复发布说明' "$TMP/notes.md" || fail "second changelog entry missing"
 grep -q '^### Artifacts$' "$TMP/notes.md" || fail "artifact section missing"
 grep -q '^### Verification$' "$TMP/notes.md" || fail "verification section missing"
+grep -q '^- Server Linux: x86_64 + aarch64 zip$' "$TMP/notes.md" || fail "server linux artifact entry missing"
+grep -q '^- Server Windows: x86_64 + aarch64 zip$' "$TMP/notes.md" || fail "server windows artifact entry missing"
+grep -q '^- Server macOS: x86_64 + aarch64 zip$' "$TMP/notes.md" || fail "server macos artifact entry missing"
+grep -q '^`docker pull registry.gitlab.com/openlyst/doudou/doudou-server:v24.0.1`$' "$TMP/notes.md" || fail "docker pull command missing"
+grep -q '^The server image supports linux/amd64 and linux/arm64\.$' "$TMP/notes.md" || fail "docker platform note missing"
 if grep -q 'Old entry' "$TMP/notes.md"; then
   fail "next changelog section leaked into notes"
 fi

@@ -115,12 +115,23 @@ docker-server:
   image:
     name: gcr.io/kaniko-project/executor:debug
     entrypoint: [""]
+  resource_group: docker-server-release
+  timeout: 2h
   rules:
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG
   script:
-    - mkdir -p /kaniko/.docker
-    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > /kaniko/.docker/config.json
-    - /kaniko/executor --context "$CI_PROJECT_DIR" --dockerfile Dockerfile.server --destination "$CI_REGISTRY_IMAGE/doudou-server:$CI_COMMIT_TAG" --destination "$CI_REGISTRY_IMAGE/doudou-server:latest"
+    - bash scripts/build-docker-server.sh
+
+docker-server-manifest:
+  stage: deploy
+  tags: [linux-truenas]
+  image: alpine:3.19
+  resource_group: docker-server-release
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG
+  needs: [docker-server]
+  script:
+    - bash scripts/publish-docker-server-manifest.sh
 
 pages:
   stage: deploy

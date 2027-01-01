@@ -43,6 +43,14 @@ $SECTION
 - Windows: zip + installer
 - macOS: zip (unsigned)
 - iOS: IPA (unsigned)
+- Server Linux: x86_64 + aarch64 zip
+- Server Windows: x86_64 + aarch64 zip
+- Server macOS: x86_64 + aarch64 zip
+
+### Docker
+\`docker pull registry.gitlab.com/openlyst/doudou/doudou-server:$TAG\`
+
+The server image supports linux/amd64 and linux/arm64.
 
 ### Verification
 SHA256 checksums are in \`SHA256SUMS.txt\`. Verify with:

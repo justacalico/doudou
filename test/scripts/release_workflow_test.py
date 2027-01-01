@@ -47,6 +47,28 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertNotIn('merge_request', lowered)
         self.assertNotIn('mr_dart_defines', lowered)
 
+    def test_server_release_matrix_contains_linux_windows_and_macos_on_x86_and_arm(self):
+        for target, os_name, rust_target in [
+            ('linux-x86_64', 'ubuntu-latest', 'x86_64-unknown-linux-gnu'),
+            ('linux-aarch64', 'ubuntu-24.04-arm', 'aarch64-unknown-linux-gnu'),
+            ('windows-x86_64', 'windows-latest', 'x86_64-pc-windows-msvc'),
+            ('windows-aarch64', 'windows-11-arm', 'aarch64-pc-windows-msvc'),
+            ('macos-x86_64', 'macos-15-intel', 'x86_64-apple-darwin'),
+            ('macos-aarch64', 'macos-15', 'aarch64-apple-darwin'),
+        ]:
+            self.assertIn(f'target: {target}', WORKFLOW)
+            self.assertIn(f'os: {os_name}', WORKFLOW)
+            self.assertIn(f'rust_target: {rust_target}', WORKFLOW)
+
+    def test_server_release_is_versioned_packaged_and_required(self):
+        self.assertIn('server-build:', WORKFLOW)
+        self.assertIn('server/Cargo.toml version $VERSION does not match pubspec version $APP_VERSION', WORKFLOW)
+        self.assertIn('cargo build --release --locked --target "${{ matrix.rust_target }}" --manifest-path server/Cargo.toml', WORKFLOW)
+        self.assertIn('artifact="doudou-server-${{ matrix.target }}-${VERSION}-${BUILD_DATE}.zip"', WORKFLOW)
+        self.assertIn('name: doudou-server-${{ matrix.target }}', WORKFLOW)
+        self.assertIn('needs: [build, server-build]', WORKFLOW)
+        self.assertIn("needs.server-build.result == 'success'", WORKFLOW)
+
     def test_changelog_uses_cocogitto_separator_format(self):
         changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
         self.assertRegex(changelog, r'\n- - -\n## ')
