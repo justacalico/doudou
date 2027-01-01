@@ -24,7 +24,9 @@ class GitLabCiTest(unittest.TestCase):
         self.assertIn('COCOGITTO_VERSION: "7.0.0"', CI)
         self.assertIn('bash scripts/auto-release.sh', CI)
         self.assertIn('./scripts/bump-version.sh {{version}}', (ROOT / 'cog.toml').read_text(encoding='utf-8'))
-        self.assertIn('tag_prefix = "v"', (ROOT / 'cog.toml').read_text(encoding='utf-8'))
+        cog_config = (ROOT / 'cog.toml').read_text(encoding='utf-8')
+        self.assertIn('tag_prefix = "v"', cog_config)
+        self.assertIn('from_latest_tag = true', cog_config)
 
     def test_release_sync_contains_changelog_notes(self):
         self.assertIn('github-release-sync:', CI)
