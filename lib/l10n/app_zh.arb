@@ -816,5 +816,7 @@
   "importHmb": "导入",
   "@importHmb": {},
   "importAccountPrompt": "选择此备份要导入到的账户",
-  "@importAccountPrompt": {}
+  "@importAccountPrompt": {},
+  "hmbBackupRequired": "请选择 .hmb 备份文件",
+  "@hmbBackupRequired": {}
 }

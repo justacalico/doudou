@@ -1,9 +1,37 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '/services/backend/doudou_server_backend.dart';
 import '/services/doudou_api/models.dart';
 import '/utils/app_l10n.dart';
+
+class HmbImportPickerQuery {
+  const HmbImportPickerQuery({required this.type, this.allowedExtensions});
+
+  final FileType type;
+  final List<String>? allowedExtensions;
+
+  static HmbImportPickerQuery forPlatform({
+    required bool isAndroid,
+    required bool isIOS,
+    required bool isMacOS,
+  }) {
+    if (isAndroid || isIOS || isMacOS) {
+      return const HmbImportPickerQuery(type: FileType.any);
+    }
+    return const HmbImportPickerQuery(
+      type: FileType.custom,
+      allowedExtensions: ['hmb'],
+    );
+  }
+}
+
+bool isHmbBackupName(String name) {
+  final dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot == name.length - 1) return false;
+  return name.substring(dot + 1).toLowerCase() == 'hmb';
+}
 
 class DoudouServerAdminSection extends StatefulWidget {
   const DoudouServerAdminSection({super.key, required this.backend});
@@ -45,8 +73,7 @@ class _DoudouServerAdminSectionState extends State<DoudouServerAdminSection> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => showDialog(
                   context: context,
-                  builder: (_) =>
-                      DoudouAccountsDialog(backend: widget.backend),
+                  builder: (_) => DoudouAccountsDialog(backend: widget.backend),
                 ),
               ),
             ListTile(
@@ -63,14 +90,26 @@ class _DoudouServerAdminSectionState extends State<DoudouServerAdminSection> {
 
   Future<void> _importBackup(BuildContext context,
       {required bool isAdmin}) async {
+    final query = HmbImportPickerQuery.forPlatform(
+      isAndroid: GetPlatform.isAndroid,
+      isIOS: GetPlatform.isIOS,
+      isMacOS: GetPlatform.isMacOS,
+    );
     final picked = await FilePicker.platform.pickFiles(
       dialogTitle: context.l10n.importHmbBackup,
-      type: FileType.custom,
-      allowedExtensions: ['hmb'],
+      type: query.type,
+      allowedExtensions: query.allowedExtensions,
       withData: true,
     );
     if (picked == null || picked.files.isEmpty || !context.mounted) return;
-    final bytes = picked.files.first.bytes;
+    final file = picked.files.first;
+    if (!isHmbBackupName(file.name)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.hmbBackupRequired)),
+      );
+      return;
+    }
+    final bytes = file.bytes;
     if (bytes == null) return;
 
     String? targetUserId;
@@ -240,7 +279,9 @@ class _DoudouAccountsDialogState extends State<DoudouAccountsDialog> {
                       dense: true,
                       title: Text(user.username),
                       subtitle: Text([
-                        user.isAdmin ? context.l10n.admin : context.l10n.userRole,
+                        user.isAdmin
+                            ? context.l10n.admin
+                            : context.l10n.userRole,
                         if (user.disabled) context.l10n.disabled,
                       ].join(' - ')),
                       trailing: Row(
@@ -258,8 +299,8 @@ class _DoudouAccountsDialogState extends State<DoudouAccountsDialog> {
                             icon: Icon(user.disabled
                                 ? Icons.toggle_off_outlined
                                 : Icons.toggle_on_outlined),
-                            onPressed: () => _run(() =>
-                                widget.backend.updateServerUser(user.id,
+                            onPressed: () => _run(() => widget.backend
+                                .updateServerUser(user.id,
                                     disabled: !user.disabled)),
                           ),
                           IconButton(
@@ -330,8 +371,7 @@ class _AccountEditDialogState extends State<_AccountEditDialog> {
             if (creating)
               TextField(
                 controller: _username,
-                decoration:
-                    InputDecoration(labelText: context.l10n.username),
+                decoration: InputDecoration(labelText: context.l10n.username),
               ),
             TextField(
               controller: _password,
@@ -387,8 +427,7 @@ class DoudouImportAccountDialog extends StatefulWidget {
       _DoudouImportAccountDialogState();
 }
 
-class _DoudouImportAccountDialogState
-    extends State<DoudouImportAccountDialog> {
+class _DoudouImportAccountDialogState extends State<DoudouImportAccountDialog> {
   List<ApiUser>? _users;
   String? _selected;
 
@@ -428,7 +467,8 @@ class _DoudouImportAccountDialogState
                 initialValue: _selected,
                 items: [
                   for (final user in users)
-                    DropdownMenuItem(value: user.id, child: Text(user.username)),
+                    DropdownMenuItem(
+                        value: user.id, child: Text(user.username)),
                 ],
                 onChanged: (value) => setState(() => _selected = value),
               ),

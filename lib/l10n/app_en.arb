@@ -1248,5 +1248,7 @@
   "importHmb": "Import",
   "@importHmb": {},
   "importAccountPrompt": "Choose which account this backup imports into",
-  "@importAccountPrompt": {}
+  "@importAccountPrompt": {},
+  "hmbBackupRequired": "Select a .hmb backup",
+  "@hmbBackupRequired": {}
 }
