@@ -1,7 +1,7 @@
 name: doudou
 description: Stream music correctly.
 publish_to: "none"
-version: 24.4.0+4
+version: 24.4.1+5
 
 environment:
   sdk: ">=3.1.5 <4.0.0"

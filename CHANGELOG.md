@@ -4,6 +4,12 @@ All notable changes to Doudou are recorded here. This file consolidates the
 previously per-version files that lived under `changelog/`.
 
 - - -
+## v24.4.1 - 2027-01-02
+#### Bug Fixes
+- 修复导入 hmb 备份时文件无法选择 - (2e59887) - HttpAnimations
+
+- - -
+
 ## v24.4.0 - 2027-01-01
 #### Features
 - 发布多平台服务器构件 - (d112cf8) - HttpAnimations
