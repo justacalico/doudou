@@ -1206,5 +1206,7 @@
   "importHmb": "",
   "@importHmb": {},
   "importAccountPrompt": " ,       ",
-  "@importAccountPrompt": {}
+  "@importAccountPrompt": {},
+  "hmbBackupRequired": "Выберите резервную копию .hmb",
+  "@hmbBackupRequired": {}
 }

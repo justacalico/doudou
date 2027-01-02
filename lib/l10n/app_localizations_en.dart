@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1863,7 +1864,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String hmbImportResult(
-      int imported, int skipped, int duplicates, int failed) {
+    int imported,
+    int skipped,
+    int duplicates,
+    int failed,
+  ) {
     return 'Imported $imported, skipped $skipped, duplicates $duplicates, failed $failed';
   }
 
@@ -1876,6 +1881,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get importAccountPrompt =>
       'Choose which account this backup imports into';
+
+  @override
+  String get hmbBackupRequired => 'Select a .hmb backup';
 }
 
 /// The translations for English, as used in Australia (`en_AU`).
@@ -3737,7 +3745,11 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
 
   @override
   String hmbImportResult(
-      int imported, int skipped, int duplicates, int failed) {
+    int imported,
+    int skipped,
+    int duplicates,
+    int failed,
+  ) {
     return 'Imported $imported, skipped $skipped, duplicates $duplicates, failed $failed';
   }
 
@@ -3750,4 +3762,7 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
   @override
   String get importAccountPrompt =>
       'Choose which account this backup imports into';
+
+  @override
+  String get hmbBackupRequired => 'Select a .hmb backup';
 }
